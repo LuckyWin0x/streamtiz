@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   config: () => ipcRenderer.invoke('config:status'),
   listSources: () => ipcRenderer.invoke('sources:list'),
-  prepareCapture: (id, q) => ipcRenderer.invoke('capture:prepare', id, q),
+  prepareCapture: (id, q, direct) => ipcRenderer.invoke('capture:prepare', id, q, direct),
   releaseCapture: () => ipcRenderer.invoke('capture:release'),
   startAudio: () => ipcRenderer.invoke('audio:start'),
   stopAudio: () => ipcRenderer.invoke('audio:stop'),

@@ -14,6 +14,16 @@ pc.createOffer = async function (...a) { return swapped(await createOffer.apply(
 pc.setLocalDescription = function (d, ...a) { return setLocalDescription.call(this, swapped(d), ...a); };
 pc.setRemoteDescription = function (d, ...a) { return setRemoteDescription.call(this, swapped(d), ...a); };
 
+/** Demande l'image à Windows. Rien au bout de 7 s, ou une erreur : null. */
+function firstImage(video) {
+  let late = false;
+  const ask = navigator.mediaDevices.getDisplayMedia({ video, audio: false }).then(m => {
+    if (late) m.getTracks().forEach(t => t.stop()); // arrivée trop tard : on ne garde pas deux captures
+    return m;
+  }).catch(e => { console.warn('capture :', e.name, e.message); return null; });
+  return Promise.race([ask, new Promise(r => setTimeout(() => { late = true; r(null); }, 7000))]);
+}
+
 export const QUALITIES = {
   '720p30': { label: '720p, 30 i/s', w: 1280, h: 720, fps: 30, bitrate: 2_500_000 },
   '1080p30': { label: '1080p, 30 i/s', w: 1920, h: 1080, fps: 30, bitrate: 4_500_000 },
@@ -35,11 +45,17 @@ export async function startStream({ sourceId, quality, onViewers, onEnded }) {
     window.api.releaseCapture();
   };
   try {
-  const { hdr } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps });
-
   // Electron intercepte cet appel (voir main.cjs) et fournit la source choisie.
   const constraints = { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } };
-  media = await navigator.mediaDevices.getDisplayMedia({ video: constraints, audio: false });
+  // Un jeu qui charge peut bloquer la carte graphique : on réessaie, puis on capture directement, sans conversion HDR.
+  let hdr = false, direct = false;
+  for (const plan of ['natif', 'natif', 'direct']) {
+    direct = plan === 'direct';
+    ({ hdr } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps }, direct));
+    media = await firstImage(constraints);
+    if (media) break;
+  }
+  if (!media) throw new Error('Windows n’envoie pas l’image. Mets le jeu en « fenêtré sans bordure », ou attends qu’il ait fini de charger, puis réessaie.');
   // Si le son du PC ne peut pas être capturé, on streame quand même l'image.
   try { sound = await capturePcAudio(); } catch (e) { audioError = e.message; }
 
@@ -98,6 +114,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded }) {
     media,
     audioError,
     hdr,
+    direct, // capture de secours utilisée
     stats,
     hasSound: !!sound,
     setMuted: m => { if (sound) sound.track.enabled = !m; },

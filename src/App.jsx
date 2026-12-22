@@ -86,6 +86,7 @@ function useStreamer() {
         if (res.sent === false) toast('Discord a refusé le message. Le lien est copié, colle-le toi-même', 'warn');
       }).catch(() => { if (liveRef.current === session) toast('Lien du groupe indisponible, invite tes amis un par un', 'warn'); })
         .finally(() => { if (liveRef.current === session) setPreparing(false); });
+      if (session.direct) toast('Capture de secours : l’image passe, mais les couleurs HDR peuvent être plus claires', 'warn');
       if (session.audioError) toast("Le son du PC n'est pas capturé, seule l'image part", 'warn');
     } catch (e) {
       setError(e.message || String(e));

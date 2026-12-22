@@ -218,10 +218,12 @@ app.whenReady().then(() => {
 
   // Prépare la capture. Le programme natif convertit le HDR en couleurs normales, donne toujours une taille
   // d'image standard et garde le stream fluide quand l'appli est réduite. En cas d'échec, Chromium prend le relais.
-  ipcMain.handle('capture:prepare', async (_e, id, q) => {
+  ipcMain.handle('capture:prepare', async (e, id, q, direct) => {
     chosenSourceId = id; hdrWindowId = null;
     native.stop('hdr');
     if (awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
+    await e.sender.executeJavaScript('0', true); // Chromium n'accepte une capture que juste après un clic : vaut aussi pour les nouveaux essais
+    if (direct) return { hdr: false };
     try {
       let kind = 'window', target = id.split(':')[1];
       if (id.startsWith('screen')) {
@@ -233,9 +235,9 @@ app.whenReady().then(() => {
       const r = await native.startHdr(kind, target, q, app.getAppMetrics().map(m => m.pid));
       hdrWindowId = `window:${r.hwnd}:0`;
       return { hdr: r.hdr };
-    } catch (e) {
-      console.error('HDR :', e.message);
-      return { hdr: false, error: e.message };
+    } catch (err) {
+      console.error('HDR :', err.message);
+      return { hdr: false, error: err.message };
     }
   });
   ipcMain.handle('capture:release', releaseCapture);
