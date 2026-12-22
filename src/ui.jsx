@@ -31,6 +31,8 @@ const PATHS = {
   tv: 'M3 8h18v12H3zM8 3l4 5 4-5M10.500 11.500l4 2.500-4 2.500z',
   bulb: 'M9 18h6M10 21h4M8.500 15c-1.500-1.200-2.500-3-2.500-5a6 6 0 0112 0c0 2-1 3.800-2.500 5z',
   grow: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  grid: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z',
+  focus: 'M3 5h12v14H3zM18 5h3v4h-3zM18 11h3v3h-3zM18 16h3v3h-3z',
   back: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
   pause: 'M8.500 5v14M15.500 5v14',

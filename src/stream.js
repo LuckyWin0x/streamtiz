@@ -1,15 +1,16 @@
 // Toute la partie "réseau" : diffuser son écran, ou regarder celui d'un ami.
-import { Room, RoomEvent, Track, AudioPresets, VideoQuality } from 'livekit-client';
+import { Room, RoomEvent, Track, AudioPresets } from 'livekit-client';
 import { onFilm } from './party.jsx';
 import { guestDesk, hostDesk } from './coder.jsx';
+import { watchScreens } from './salon.jsx';
 import { capturePcAudio } from './pcaudio.js';
 
 // Le serveur demande le profil H.264 42e01f ("Constrained Baseline"), que Chromium encode avec le processeur.
 // Le profil 42001f ("Baseline"), lui, passe par la carte graphique et produit une vidéo lisible par les mêmes
 // lecteurs. On échange donc les deux noms dans ce qu'on échange avec le serveur : pas de perte en jeu.
-let publishing = false; // seulement pour celui qui streame, jamais pour ceux qui regardent
+const inApp = !!window.api; // dans l'appli, tout le monde peut diffuser ; dans un navigateur, on regarde seulement
 const swap = sdp => sdp?.replace(/profile-level-id=(42001f|42e01f)/gi, (_, p) => 'profile-level-id=' + (p.toLowerCase() === '42001f' ? '42e01f' : '42001f'));
-const swapped = d => (publishing && d?.sdp ? { type: d.type, sdp: swap(d.sdp) } : d);
+const swapped = d => (inApp && d?.sdp ? { type: d.type, sdp: swap(d.sdp) } : d);
 const pc = RTCPeerConnection.prototype;
 const { createOffer, setLocalDescription, setRemoteDescription } = pc;
 pc.createOffer = async function (...a) { return swapped(await createOffer.apply(this, a)); };
@@ -51,7 +52,8 @@ async function grab(sourceId, q, plans = ['natif', 'natif', 'direct']) {
   const constraints = { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } };
   for (const plan of plans) {
     const direct = plan === 'direct';
-    const { hdr } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps }, direct);
+    const { hdr, busy } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps }, direct);
+    if (busy) throw new Error('Tu diffuses déjà depuis une autre fenêtre de Streamtiz. Arrête-la d’abord.');
     const media = await firstImage(constraints);
     if (media) { media.getVideoTracks()[0].contentHint = q.fps >= 60 ? 'motion' : q.fps < 30 ? 'text' : 'detail'; return { media, hdr, direct }; } // jeu = fluidité, bureau = netteté
   }
@@ -76,16 +78,15 @@ function makeCover(q) {
   return { stream, say: t => { text = t; draw(); }, stop: () => { clearInterval(timer); stream.getTracks().forEach(t => t.stop()); } };
 }
 
-/** onView(image affichée) : ce que voient les amis. onLost : la fenêtre partagée s'est fermée. */
-export async function startStream({ sourceId, quality, onViewers, onEnded, onView, onLost, onMark, onIdea }) {
+/** Capture et envoie un écran. connect() donne le salon, leave() le quitte (hôte) ou retire l'écran (ami).
+    onView(image affichée) : ce que voient les amis. onLost : la fenêtre partagée s'est fermée. */
+async function broadcast({ sourceId, quality, connect, leave, onView, onLost }) {
   let q = QUALITIES[quality];
-  publishing = true;
   let media, sound, room, cover, audioError = null, stopped = false, paused = false, muted = false, switching = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    publishing = false;
-    room?.disconnect();
+    leave();
     media?.getTracks().forEach(t => t.stop());
     cover?.stop();
     sound?.stop();
@@ -143,10 +144,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
   // Si le son du PC ne peut pas être capturé, on streame quand même l'image.
   try { sound = await capturePcAudio(); } catch (e) { audioError = e.message; }
 
-  const { url, token, room: roomName } = await window.api.createRoom();
-  room = new Room({ dynacast: true }); // dynacast : n'envoie que les qualités réellement regardées
-  const desk = hostDesk(room, { onMark, onIdea }); // repères et idées des amis
-  await room.connect(url, token);
+  room = await connect();
 
   const [video] = media.getVideoTracks();
   const encoding = { maxBitrate: q.bitrate, maxFramerate: q.fps };
@@ -171,12 +169,6 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
     });
   }
 
-  // onViewers(liste, événement) : l'événement sert aux notifications "X a rejoint / est parti".
-  const list = () => [...room.remoteParticipants.values()].map(p => p.identity);
-  room.on(RoomEvent.ParticipantConnected, p => onViewers(list(), { type: 'join', who: p.identity }));
-  room.on(RoomEvent.ParticipantDisconnected, p => onViewers(list(), { type: 'leave', who: p.identity }));
-  room.on(RoomEvent.Disconnected, onEnded);
-
   // Statistiques d'envoi (résolution, images/s, débit)
   let last = null;
   const stats = async () => {
@@ -193,8 +185,6 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
   };
 
   return Object.assign(session, {
-    roomName,
-    desk,
     media,
     audioError,
     hdr: first.hdr,
@@ -209,8 +199,50 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
   } catch (e) { stop(); throw e; } // rien ne reste allumé si le démarrage échoue
 }
 
+/** L'hôte : ouvre le salon et y envoie son écran. onScreens : les écrans des amis qui diffusent aussi. */
+export async function startStream({ onViewers, onEnded, onMark, onIdea, onWish, onScreens, ...what }) {
+  let room, desk, roomName;
+  const session = await broadcast({
+    ...what,
+    connect: async () => {
+      const r = await window.api.createRoom();
+      roomName = r.room;
+      room = new Room({ dynacast: true }); // dynacast : n'envoie que les qualités réellement regardées
+      desk = hostDesk(room, { onMark, onIdea, onWish }); // repères, idées et demandes des amis
+      watchScreens(room, onScreens);
+      await room.connect(r.url, r.token);
+      return room;
+    },
+    leave: () => room?.disconnect(),
+  });
+  // onViewers(liste, événement) : l'événement sert aux notifications "X a rejoint / est parti".
+  const list = () => [...room.remoteParticipants.values()].map(p => p.identity);
+  room.on(RoomEvent.ParticipantConnected, p => onViewers(list(), { type: 'join', who: p.identity }));
+  room.on(RoomEvent.ParticipantDisconnected, p => onViewers(list(), { type: 'leave', who: p.identity }));
+  room.on(RoomEvent.Disconnected, onEnded);
+  return Object.assign(session, { roomName, desk });
+}
+
+/** Un ami diffuse à son tour dans le salon qu'il regarde. onStopped : l'hôte a coupé sa diffusion. */
+async function joinIn(room, desk, { onStopped, ...what }) {
+  await desk.ask();
+  const me = room.localParticipant;
+  const look = () => { if (!me.permissions?.canPublish) { session?.stop(); onStopped(); } };
+  let session;
+  session = await broadcast({
+    ...what,
+    connect: async () => room,
+    leave: () => {
+      room.off(RoomEvent.ParticipantPermissionsChanged, look);
+      for (const p of [...me.trackPublications.values()]) if (p.track) me.unpublishTrack(p.track, false).catch(() => {});
+    },
+  });
+  room.on(RoomEvent.ParticipantPermissionsChanged, look);
+  return session;
+}
+
 /** Rejoint le stream d'un ami à partir de son code d'invitation. */
-export async function watchStream(code, { videoEl, audioEl, onEnded, onFilm: film, onMode, onMark, onAnswer }) {
+export async function watchStream(code, { onScreens, onEnded, onFilm: film, onMode, onMark, onAnswer }) {
   let data;
   try {
     const b64 = code.trim().replace(/-/g, '+').replace(/_/g, '/');
@@ -218,14 +250,8 @@ export async function watchStream(code, { videoEl, audioEl, onEnded, onFilm: fil
   } catch {
     throw new Error("Ce code d'invitation n'est pas valide.");
   }
-  const room = new Room(); // pleine qualité quelle que soit la taille de la fenêtre ; LiveKit la baisse seul si la connexion est faible
-  let small = false, pub = null;
-  const quality = mini => { small = mini; pub?.setVideoQuality(small ? VideoQuality.LOW : VideoQuality.HIGH); }; // version légère pour la mini-fenêtre seulement
-  room.on(RoomEvent.TrackSubscribed, (track, publication) => {
-    if (track.kind === Track.Kind.Video) { pub = publication; quality(small); }
-    track.attach(track.kind === Track.Kind.Video ? videoEl : audioEl);
-  });
-  room.on(RoomEvent.TrackUnsubscribed, track => track.detach());
+  const room = new Room({ dynacast: true }); // la qualité reçue est choisie selon l'affichage (voir useDiet)
+  watchScreens(room, onScreens);
   if (film) onFilm(room, film); // vidéo YouTube à plusieurs
   room.on(RoomEvent.Disconnected, onEnded);
   // Le streamer est parti : on lui laisse 4 s pour revenir (petite coupure), puis c'est fini
@@ -235,5 +261,5 @@ export async function watchStream(code, { videoEl, audioEl, onEnded, onFilm: fil
   const desk = guestDesk(room, { onMode, onMark, onAnswer });
   await room.connect(data.u, data.t);
   desk.hello();
-  return { desk, stop: () => room.disconnect(), quality };
+  return { desk, stop: () => room.disconnect(), join: what => joinIn(room, desk, what) };
 }

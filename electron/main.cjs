@@ -45,6 +45,7 @@ async function saveKeys(v) {
 
 let chosenSourceId = null; // écran ou fenêtre choisi dans l'interface
 let hdrWindowId = null; // fenêtre cachée de la conversion HDR, à capturer à la place
+let owner = null; // la fenêtre qui diffuse : une seule à la fois
 let awake = null; // empêche la mise en veille pendant le live
 
 const shortId = () => crypto.randomBytes(3).toString('hex');
@@ -109,7 +110,9 @@ function screenPoint(displayId) {
 }
 
 /** Éteint tout ce qui concerne le live. */
-function releaseCapture() {
+function releaseCapture(id = owner) {
+  if (id !== owner) return; // cette fenêtre ne diffusait pas : on ne coupe pas l'autre
+  owner = null;
   marks.enable(false);
   native.stop('hdr'); native.stop('audio'); hdrWindowId = null;
   if (awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
@@ -127,8 +130,7 @@ function openMain() {
   mainWin.webContents.on('did-start-navigation', e => { if (e.isMainFrame && !e.isSameDocument) web.close(); }); // page rechargée
   mainWin.on('closed', () => {
     mainWin = null;
-    // Fermer arrête toujours le live et l'aperçu. Avec des amis, l'appli reste près de l'horloge pour leurs invitations.
-    releaseCapture();
+    // Fermer arrête toujours le live (voir capture:prepare) et l'aperçu. Avec des amis, l'appli reste près de l'horloge pour leurs invitations.
     if (previewWin && !previewWin.isDestroyed()) previewWin.close();
     if (!friends.reachable()) return app.quit();
     endLive();
@@ -245,6 +247,8 @@ app.whenReady().then(() => {
   // Prépare la capture. Le programme natif convertit le HDR en couleurs normales, donne toujours une taille
   // d'image standard et garde le stream fluide quand l'appli est réduite. En cas d'échec, Chromium prend le relais.
   ipcMain.handle('capture:prepare', async (e, id, q, direct) => {
+    if (owner !== null && owner !== e.sender.id) return { busy: true };
+    if (owner === null) { const mine = owner = e.sender.id; e.sender.once('destroyed', () => releaseCapture(mine)); } // fenêtre fermée : la capture s'arrête
     chosenSourceId = id; hdrWindowId = null;
     native.stop('hdr');
     const d = screen.getAllDisplays().find(x => String(x.id) === String(displayOf.get(id)));
@@ -268,7 +272,7 @@ app.whenReady().then(() => {
       return { hdr: false, error: err.message };
     }
   });
-  ipcMain.handle('capture:release', releaseCapture);
+  ipcMain.handle('capture:release', e => releaseCapture(e.sender.id));
   ipcMain.handle('audio:start', e => native.startAudio(pcm => { if (!e.sender.isDestroyed()) e.sender.send('audio:pcm', pcm); }));
   ipcMain.handle('audio:stop', () => native.stop('audio'));
 
@@ -277,6 +281,13 @@ app.whenReady().then(() => {
     const room = 'salon-' + shortId();
     return { url: LIVEKIT_URL, room, token: await makeToken('hote', room, true) };
   });
+
+  // Un ami demande à diffuser aussi : l'hôte lui en donne le droit, ou le retire (ce qui coupe sa diffusion)
+  ipcMain.handle('room:allow', tried(async (room, who, on) => {
+    const { RoomServiceClient } = require('livekit-server-sdk');
+    await new RoomServiceClient(LIVEKIT_URL.replace('wss', 'https'), LIVEKIT_API_KEY, LIVEKIT_API_SECRET)
+      .updateParticipant(room, who, { permission: { canPublish: !!on, canSubscribe: true, canPublishData: true } });
+  }));
 
   // Une invitation = un accès pour UN ami (deux personnes avec le même accès s'éjecteraient).
   ipcMain.handle('invite:create', async (_e, room, pseudo) => {

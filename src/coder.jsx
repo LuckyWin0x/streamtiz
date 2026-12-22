@@ -27,31 +27,53 @@ function pace(ms) {
 }
 
 /** Côté hôte. */
-export function hostDesk(room, { onMark, onIdea }) {
-  let aim = false;
-  const marks = pace(150), ideas = pace(2000);
+export function hostDesk(room, { onMark, onIdea, onWish }) {
+  let aim = false, salon = false;
+  const marks = pace(150), ideas = pace(2000), wishes = pace(800);
   const send = wire(room, (m, who) => {
-    if (m.k === 'salut') send({ k: 'mode', aim }, who).catch(() => {});
+    if (m.k === 'salut') send({ k: 'mode', aim, salon }, who).catch(() => {});
+    if (m.k === 'diffuser' && wishes(who)) onWish?.(who).then(why => why && send({ k: 'refus', why }, who)).catch(() => {});
     if (m.k === 'point' && aim && inside(m.x) && inside(m.y) && marks(who)) onMark?.({ id: rnd(), who, x: m.x, y: m.y });
     if (m.k === 'idee' && ideas(who)) { const text = clean(m.text); if (text) onIdea?.({ id: rnd(), ref: String(m.ref).slice(0, 12), who, text }); }
   });
   return {
-    setAim: v => { aim = v; send({ k: 'mode', aim }).catch(() => {}); },
+    setSalon: v => { salon = v; send({ k: 'mode', aim, salon }).catch(() => {}); },
+    setAim: v => { aim = v; send({ k: 'mode', aim, salon }).catch(() => {}); },
     answer: (idea, ok) => send({ k: 'reponse', ref: idea.ref, ok }, idea.who).catch(() => {}),
   };
 }
 
 /** Côté ami. Les anciens hôtes ne répondent pas : les boutons restent alors cachés. */
 export function guestDesk(room, { onMode, onMark, onAnswer }) {
-  let aim = false;
+  let aim = false, refused = null, known = false;
   const marks = pace(150);
   const send = wire(room, (m, who) => {
-    if (who === 'hote' && m.k === 'mode') { aim = !!m.aim; onMode({ aim }); }
+    if (who === 'hote' && m.k === 'mode') { known = true; aim = !!m.aim; onMode({ aim, salon: !!m.salon }); }
+    if (who === 'hote' && m.k === 'refus') refused?.(m.why);
     if (who === 'hote' && m.k === 'reponse') onAnswer(m.ref, !!m.ok);
     if (m.k === 'point' && aim && inside(m.x) && inside(m.y) && marks(who)) onMark({ id: rnd(), who, x: m.x, y: m.y });
   });
   return {
-    hello: () => send({ k: 'salut' }).catch(() => {}),
+    /** Demande à l'hôte le droit de diffuser. */
+    ask: () => new Promise((resolve, reject) => {
+      const me = room.localParticipant;
+      if (me.permissions?.canPublish) return resolve();
+      const end = f => { clearTimeout(late); room.off(RoomEvent.ParticipantPermissionsChanged, look); refused = null; f(); };
+      const look = () => { if (me.permissions?.canPublish) end(resolve); };
+      const no = t => end(() => reject(new Error(t)));
+      const late = setTimeout(() => no('Ton ami ne répond pas. Réessaie dans un instant.'), 10000);
+      refused = why => no(why === 'plein' ? 'Il y a déjà trop d’écrans dans ce salon.' : why === 'erreur' ? 'La demande n’est pas passée. Réessaie.' : 'Ton ami ne laisse pas diffuser dans ce salon.');
+      room.on(RoomEvent.ParticipantPermissionsChanged, look);
+      send({ k: 'diffuser' }, 'hote').catch(() => no('La demande n’est pas partie. Réessaie.'));
+    }),
+    /** Se présente à l'hôte. Un message envoyé trop tôt se perd (l'hôte ne nous connaît pas encore) : on insiste un peu. */
+    hello: async () => {
+      for (const wait of [0, 700, 1500, 3000, 6000]) {
+        await new Promise(r => setTimeout(r, wait));
+        if (known || room.state === 'disconnected') return;
+        send({ k: 'salut' }).catch(() => {});
+      }
+    },
     point: (x, y) => { const who = room.localParticipant.identity; if (!marks(who)) return; onMark({ id: rnd(), who, x, y }); send({ k: 'point', x, y }).catch(() => {}); },
     idea: async text => { const ref = rnd(); await send({ k: 'idee', ref, text: clean(text) }, 'hote'); return ref; },
   };

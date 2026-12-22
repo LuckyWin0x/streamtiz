@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('audio:pcm', h);
   },
   createRoom: () => ipcRenderer.invoke('room:create'),
+  allow: (room, who, on) => ipcRenderer.invoke('room:allow', room, who, on),
   createInvite: (room, pseudo) => ipcRenderer.invoke('invite:create', room, pseudo),
   openPreview: room => ipcRenderer.invoke('preview:open', room),
   shareStart: room => ipcRenderer.invoke('share:start', room),

@@ -2,6 +2,22 @@
 
 Ce fichier remplit la page « Releases » de GitHub. Une section `## x.y.z` par version.
 
+## 1.5.0
+### Nouveau
+- **Diffusez à plusieurs dans le même salon.** Un ami qui regarde ton live clique sur « Diffuser aussi » et choisit ce qu’il montre. Jusqu’à 6 écrans en même temps, le tien compris.
+- **Vue à plusieurs écrans** : tous en grille, ou un en grand et les autres à côté. Clique sur un écran pour l’agrandir. Le bouton haut-parleur choisit qui tu écoutes.
+- **Tu restes maître de ton salon** : coupe la diffusion d’un ami avec la croix sur son écran, ou désactive « Mes amis peuvent diffuser aussi » dans la carte d’invitation.
+
+### Corrigé
+- « Windows n’envoie pas l’image » pouvait apparaître en arrêtant puis en relançant un live, ou en changeant de fenêtre. La cause est trouvée et réparée.
+- Le bouton des idées et du pointeur n’apparaissait pas toujours chez les amis.
+
+### Bon à savoir
+- Pour diffuser, un ami doit avoir l’appli en version 1.5.0. Il n’a pas besoin de compte LiveKit. Depuis un navigateur, il peut seulement regarder.
+- Quand ta fenêtre est réduite ou cachée par ton jeu, tu ne reçois plus les écrans de tes amis : ton PC garde ses forces.
+- Chaque écran en plus utilise davantage ta connexion et le forfait LiveKit de celui qui a ouvert le salon.
+- Le salon se ferme quand celui qui l’a ouvert arrête son live.
+
 ## 1.4.0
 ### Nouveau
 - **Choisis ta vidéo directement sur YouTube.** Plus de lien à copier : YouTube s’ouvre dans l’appli, tu cliques sur une vidéo, et elle se lance pour tout le monde. Tu peux aussi chercher depuis l’accueil.

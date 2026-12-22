@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { QUALITIES, bestQuality, startStream, watchStream } from './stream.js';
 import { FollowTube, Player, hostParty } from './party.jsx';
 import { Browse } from './browse.jsx';
+import { GridButton, MAX_SCREENS, ME, Screens, useDiet, useStage } from './salon.jsx';
 import { IdeaForm, clean, IdeasCard, MarkWindow, Marks, frameOf, useMarks } from './coder.jsx';
 import { Guide, Intro } from './welcome.jsx';
 import { Hub, KeysCard } from './hub.jsx';
@@ -41,6 +42,12 @@ function useStreamer() {
   const pausedRef = useRef(false); pausedRef.current = paused;
   const [changing, setChanging] = useState(false);
   const [lost, setLost] = useState(false); // la fenêtre partagée s'est fermée
+  const [screens, setScreens] = useState([]); // les écrans des amis qui diffusent aussi
+  const screensRef = useRef([]);
+  const banned = useRef(new Set()); // coupés par l'hôte pendant ce live
+  const [salon, setSalonState] = useState(() => load('salon', true));
+  const salonRef = useRef(salon); salonRef.current = salon;
+  const setSalon = on => { save('salon', on); setSalonState(on); liveRef.current?.desk?.setSalon(on); };
   const [ideas, setIdeas] = useState([]);
   const [marks, addMark] = useMarks();
   const [aim, setAimState] = useState(false);
@@ -68,7 +75,7 @@ function useStreamer() {
     met.current = new Set();
     was?.stop();
     liveRef.current = null;
-    setLive(null); setViewers([]); setInvites([]); setStats(null); setMuted(false); setView(null); setPaused(false); setChanging(false); setLost(false); setGroupLink(null); setSent(false); setPreparing(false); setIdeas([]); setAimState(false);
+    setLive(null); setViewers([]); setInvites([]); setStats(null); setMuted(false); setView(null); setPaused(false); setChanging(false); setLost(false); setGroupLink(null); setSent(false); setPreparing(false); setIdeas([]); setAimState(false); setScreens([]); screensRef.current = []; banned.current = new Set();
     window.api.marksOn(false); window.api.shareStop();
   };
 
@@ -92,12 +99,23 @@ function useStreamer() {
         onView: setView,
         onMark: m => { if (pausedRef.current) return; addMark(m); const t = liveRef.current?.media.getVideoTracks()[0].getSettings(); if (t?.width) window.api.mark({ ...m, ratio: t.width / t.height }); },
         onIdea: i => { setIdeas(l => (l.length < 30 ? [...l, i] : l)); toast(`${displayName(i.who)} propose une idée`); },
+        onScreens: list => {
+          for (const x of list) if (!screensRef.current.some(o => o.who === x.who)) toast(`${displayName(x.who)} diffuse aussi`, 'ok');
+          screensRef.current = list; setScreens(list);
+        },
+        // Répond null si c'est accepté, sinon la raison du refus
+        onWish: async who => {
+          if (!salonRef.current || banned.current.has(who)) return 'non';
+          if (screensRef.current.length + 1 >= MAX_SCREENS) return 'plein';
+          return (await window.api.allow(liveRef.current.roomName, who, true)).error ? 'erreur' : null;
+        },
         onLost: () => { setPaused(true); setLost(true); toast('Plus rien à montrer. Tes amis voient un écran de pause', 'warn'); },
       });
       session.startedAt = Date.now();
       setView(session.media || null);
       liveRef.current = session;
       setLive(session);
+      session.desk?.setSalon(salonRef.current);
       if (session.quality === 'texte') setAim(true, session); // mode Coder
       // Le lien du groupe se prépare en arrière-plan, puis il est copié tout seul
       setPreparing(true);
@@ -118,6 +136,11 @@ function useStreamer() {
     }
   };
 
+  const cut = async who => {
+    banned.current.add(who);
+    const r = await window.api.allow(live.roomName, who, false);
+    toast(r.error ? 'Ça n’a pas marché, réessaie' : `La diffusion de ${displayName(who)} est coupée`, r.error ? 'warn' : 'ok');
+  };
   const clearError = () => setError('');
   const invite = async pseudo => {
     const inv = await window.api.createInvite(live.roomName, pseudo);
@@ -150,7 +173,7 @@ function useStreamer() {
   const refuseIdea = i => { live.desk.answer(i, false); setIdeas(l => l.filter(x => x !== i)); };
   const forget = who => setFriends(list => list.filter(f => f !== who));
 
-  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, startParty, clearError, stop, invite, toggleMute, forget, view, paused, changing, lost, togglePause, change, ideas, marks, aim, setAim, takeIdea, refuseIdea };
+  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, startParty, clearError, stop, invite, toggleMute, forget, view, paused, changing, lost, togglePause, change, ideas, marks, aim, setAim, takeIdea, refuseIdea, screens, salon, setSalon, cut };
 }
 
 /* ================= La fenêtre : colonne à gauche, scène à droite ================= */
@@ -202,7 +225,7 @@ function FriendWindow({ code, name, mini: first }) {
   return (
     <div className={'room solo own' + (mini ? ' mini' : '')}>
       {!mini && <TitleBar>{name}<span>en direct</span></TitleBar>}
-      <WatchMode autoCode={code} mini={mini} onMini={resize} onLeave={() => window.api.windowDo('close')} />
+      <WatchMode autoCode={code} hostName={name} mini={mini} onMini={resize} onLeave={() => window.api.windowDo('close')} />
     </div>
   );
 }
@@ -452,7 +475,6 @@ function StreamMode({ s, coding, mates, inviteMate, config, guide, inviting, set
   const [quality, setQuality] = useState(() => (coding ? 'texte' : QUALITIES[load('quality')] ? load('quality') : '1080p60'));
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { if (quality !== 'texte') save('quality', quality); }, [quality]); // « Texte net » ne devient jamais le choix par défaut : trop saccadé pour un jeu
-  const videoRef = useRef();
   const imgRef = useRef();
   const elapsed = useElapsed(s.live?.startedAt);
   const disabled = !config?.configured;
@@ -464,7 +486,12 @@ function StreamMode({ s, coding, mates, inviteMate, config, guide, inviting, set
     setSourceId(id => (list.some(x => x.id === id) ? id : list.find(x => x.screen !== coding)?.id ?? list[0]?.id ?? null));
   };
   useEffect(() => { if (!s.live) refresh(); }, [!!s.live]);
-  useEffect(() => { if (s.live && videoRef.current) videoRef.current.srcObject = s.view; }, [s.live, s.view]);
+  const tiles = s.live ? [{ who: ME, stream: s.view }, ...s.screens] : [];
+  const stage = useStage(tiles, ME, true);
+  const [heard, setHeard] = useState(null); // l'hôte joue : il choisit s'il veut entendre un ami
+  const audioRef = useRef();
+  useDiet(s.screens, { main: stage.main, grid: stage.grid, heard, sleepy: true });
+  useSound(audioRef, s.screens, heard, 1);
   const [switcher, setSwitcher] = useState(false);
   const [desk, setDesk] = useState(false);
   useEffect(() => { if (!s.live) { setSwitcher(false); setDesk(false); } }, [!!s.live]);
@@ -472,7 +499,7 @@ function StreamMode({ s, coding, mates, inviteMate, config, guide, inviting, set
   useEffect(() => { if (s.lost) { setInviting(false); setDesk(false); setSwitcher(true); } }, [s.lost]);
 
   const selected = sources?.find(x => x.id === sourceId);
-  useAmbient(s.live ? videoRef : imgRef, s.live ? 'live' : sourceId);
+  useAmbient(s.live ? stage.mainRef : imgRef, s.live ? 'live' : sourceId);
   const shown = (sources || []).filter(x => (kind === 'screen' ? x.screen : !x.screen));
   const target = s.live ? QUALITIES[s.live.quality].fps : 0;
   const sending = s.stats && s.stats.fps > 0; // vrai dès que quelqu'un regarde, Vue d'un ami comprise
@@ -484,10 +511,10 @@ function StreamMode({ s, coding, mates, inviteMate, config, guide, inviting, set
       {/* Le grand moment : au passage en direct, l'image recule puis s'ouvre en plein cadre */}
       <motion.div className="picture" animate={s.live ? { scale: [0.9, 1], borderRadius: ['34px', '0px'] } : { scale: 1 }} transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}>
         {s.live
-          ? <video ref={videoRef} autoPlay muted playsInline />
+          ? <Screens tiles={tiles} main={stage.main} grid={stage.grid} els={stage.els} marks={s.marks} marksOn={ME} heard={heard} onPick={stage.pick} onHear={setHeard} onStop={s.cut} />
           : selected && <motion.img key={selected.id} ref={imgRef} src={selected.thumb} alt={'Aperçu : ' + selected.name} initial={{ opacity: 0, scale: 1.03 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }} />}
       </motion.div>
-      {s.live && <Marks marks={s.marks} video={videoRef} />}
+      <audio ref={audioRef} autoPlay />
       <AnimatePresence>{!s.live && <motion.div key="shade" className="shade" exit={{ opacity: 0 }} />}</AnimatePresence>
 
       <div className="top">
@@ -565,6 +592,7 @@ function StreamMode({ s, coding, mates, inviteMate, config, guide, inviting, set
               <button className={'round' + (switcher ? ' on' : '')} onClick={() => { setInviting(false); setDesk(false); setSwitcher(v => !v); }} aria-expanded={switcher} aria-label="Changer de fenêtre" data-tip="Changer de fenêtre ou de qualité"><Icon name="swap" size={20} /></button>
               <button className={'round' + (inviting ? ' on' : '')} onClick={() => { setSwitcher(false); setInviting(v => !v); }} aria-expanded={inviting} aria-label="Inviter un ami" data-tip="Inviter un ami"><Icon name="addUser" size={20} /></button>
               <button className={'round' + (desk ? ' on' : '')} onClick={() => { setInviting(false); setSwitcher(false); setDesk(v => !v); }} aria-expanded={desk} aria-label="Idées de tes amis" data-tip="Idées et pointeur"><Icon name="bulb" size={20} />{s.ideas.length > 0 && <i className="count">{s.ideas.length}</i>}</button>
+              {tiles.length > 1 && <GridButton view={stage} />}
               <button className="round" onClick={() => window.api.openPreview(s.live.roomName)} aria-label="Voir comme un ami" data-tip="Voir comme un ami"><Icon name="eye" size={20} /></button>
               <button className="stop" onClick={s.stop}>Arrêter</button>
             </div>
@@ -636,9 +664,9 @@ function PartyMode({ s, hidden, covered, query, mates, inviteMate, inviting, set
 }
 
 /* Changer de fenêtre ou de qualité sans couper le live. Un clic suffit. */
-function SwitchCard({ s, onClose, onQuality }) {
+function SwitchCard({ s, title, onClose, onQuality, children }) {
   const [list, setList] = useState(null);
-  const [kind, setKind] = useState(() => (s.live.sourceId.startsWith('screen') ? 'screen' : 'window'));
+  const [kind, setKind] = useState(() => (!s.live.sourceId || s.live.sourceId.startsWith('screen') ? 'screen' : 'window'));
   const refresh = () => { setList(null); window.api.listSources().then(setList); };
   useEffect(refresh, []);
   const shown = (list || []).filter(x => (kind === 'screen' ? x.screen : !x.screen));
@@ -646,7 +674,7 @@ function SwitchCard({ s, onClose, onQuality }) {
   const setQ = async k => { if (await s.change(s.live.sourceId, k)) onQuality(k); };
   return (
     <motion.section className="card swapper" aria-label="Changer de fenêtre" aria-busy={s.changing} {...rise}>
-      <header><h2>{s.changing ? 'Changement en cours…' : s.lost ? 'Choisis quoi montrer' : 'Montrer autre chose'}</h2><button className="round small" onClick={onClose} aria-label="Fermer"><Icon name="close" size={16} /></button></header>
+      <header><h2>{title || (s.changing ? 'Changement en cours…' : s.lost ? 'Choisis quoi montrer' : 'Montrer autre chose')}</h2><button className="round small" onClick={onClose} aria-label="Fermer"><Icon name="close" size={16} /></button></header>
       <div className="pick-tools">
         <div className="seg">
           {[['screen', 'Écrans'], ['window', 'Fenêtres']].map(([k, label]) => <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{label}</button>)}
@@ -664,6 +692,7 @@ function SwitchCard({ s, onClose, onQuality }) {
       {!s.lost && <div className="seg quality" role="radiogroup" aria-label="Qualité du live">
         {Object.entries(QUALITIES).map(([k, q]) => <button key={k} role="radio" aria-checked={k === s.live.quality} disabled={s.changing} className={k === s.live.quality ? 'on' : ''} title={QUALITY_HINT[k]} onClick={() => k !== s.live.quality && setQ(k)}>{q.label}</button>)}
       </div>}
+      {children}
     </motion.section>
   );
 }
@@ -706,6 +735,7 @@ function InviteCard({ s, mates, inviteMate, onClose }) {
           ))}
         </div>
       )}
+      {!s.live?.party && <Switch label="Mes amis peuvent diffuser aussi" hint="Leur écran s’affiche à côté du tien" on={s.salon} set={s.setSalon} />}
       {pending.length > 0 && (
         <ul className="pending">
           {pending.map(i => (
@@ -724,7 +754,54 @@ function InviteCard({ s, mates, inviteMate, onClose }) {
 /* ================= Regarder ================= */
 // autoCode : fenêtre d'aperçu. getCode : page web des amis, où le pseudo suffit pour obtenir un accès.
 // mini, onMini, onLeave : fenêtre d'un ami, qui peut se réduire dans un coin.
-export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
+/** Branche le son de l'écran écouté. */
+function useSound(ref, screens, heard, volume, muted) {
+  const track = screens.find(x => x.who === heard)?.audio;
+  useEffect(() => { const el = ref.current; if (!el || !track) return; track.attach(el); return () => track.detach(el); }, [track]);
+  useEffect(() => { if (ref.current) { ref.current.volume = volume; ref.current.muted = !!muted; } }, [volume, muted, track]); // LiveKit remet le son quand la piste arrive
+}
+
+/** Un ami qui diffuse à son tour. */
+function useShare(session) {
+  const toast = useToast();
+  const [live, setLive] = useState(null);
+  const ref = useRef(null);
+  const [quality, setQuality] = useState(() => (QUALITIES[load('quality')] ? load('quality') : '1080p60'));
+  const [view, setView] = useState(null);
+  const [changing, setChanging] = useState(false);
+  const [lost, setLost] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const clear = () => { ref.current = null; setLive(null); setView(null); setLost(false); setPaused(false); setMuted(false); };
+  const stop = () => { ref.current?.stop(); clear(); };
+  useEffect(() => () => ref.current?.stop(), []);
+  const change = async (sourceId, q) => {
+    if (changing) return false;
+    if (!live && !sourceId) { setQuality(q); return true; } // qualité choisie avant de commencer
+    setChanging(true);
+    const room = session.current;
+    try {
+      if (live) {
+        await live.change(sourceId, q); setQuality(live.quality);
+        if (lost) { await live.pause(false); setPaused(false); setLost(false); }
+      } else {
+        const l = await room.join({ sourceId, quality: q, onView: setView, onLost: () => { setPaused(true); setLost(true); toast('Plus rien à montrer. Les autres voient un écran de pause', 'warn'); }, onStopped: () => { clear(); toast('Ton ami a coupé ta diffusion', 'warn'); } });
+        if (session.current !== room) { l.stop(); return false; } // parti entre-temps
+        ref.current = l; setLive(l); setView(l.media);
+        toast('Tu diffuses dans le salon', 'ok');
+        if (l.audioError) toast('Le son du PC n’est pas capturé, seule l’image part', 'warn');
+      }
+      return true;
+    } catch (e) { toast(e.message || String(e), 'warn'); return false; } finally { setChanging(false); }
+  };
+  return {
+    on: !!live, view, changing, lost, paused, muted, stop, change, live: live || { sourceId: '', quality },
+    togglePause: async () => { try { await live.pause(!paused); setPaused(!paused); } catch (e) { toast(e.message || String(e), 'warn'); } },
+    toggleMute: () => { live.setMuted(!muted); setMuted(!muted); },
+  };
+}
+
+export function WatchMode({ autoCode, getCode, hostName = 'Hôte', mini, onMini, onLeave }) {
   const toast = useToast();
   const [code, setCode] = useState(() => autoCode || (getCode ? load('pseudo', '') : ''));
   const [desk, setDesk] = useState(null); // { aim } si l'hôte accepte idées et repères
@@ -737,15 +814,25 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
   const [error, setError] = useState('');
   const [volume, setVolume] = useState(() => load('volume', 1));
   const [muted, setMuted] = useState(!!mini); // en petit, on est occupé : le son attend
-  const videoRef = useRef();
+  const [screens, setScreens] = useState([]);
+  const known = useRef(null); // ceux qu'on a déjà vus diffuser
   const audioRef = useRef();
   const screenRef = useRef();
   const session = useRef(null);
+  const mine = useShare(session);
+  const [picking, setPicking] = useState(false);
+  const tiles = [...screens, ...(mine.on ? [{ who: ME, stream: mine.view }] : [])].map(x => (x.who === 'hote' ? { ...x, name: hostName } : x));
+  const stage = useStage(tiles, 'hote', false);
+  const videoRef = stage.mainRef;
+  const [heardPick, setHeard] = useState('hote');
+  const heard = screens.some(x => x.who === heardPick) ? heardPick : heardPick && screens.some(x => x.who === 'hote') ? 'hote' : null;
+  useDiet(screens, { main: stage.main, grid: stage.grid, mini, heard, sleepy: mine.on });
+  useSound(audioRef, screens, heard, volume, muted);
+  const show = who => { stage.pick(who); if (who !== ME) setHeard(who); }; // le son suit l'image
 
   useAmbient(videoRef, state);
   useEffect(() => () => session.current?.stop(), []);
   useEffect(() => save('volume', volume), [volume]);
-  useEffect(() => { if (audioRef.current) { audioRef.current.volume = volume; audioRef.current.muted = muted; } }, [volume, muted, state]); // state : LiveKit remet le son quand la piste arrive
 
   // Mesure de ce qui est reçu, chaque seconde
   useEffect(() => {
@@ -770,7 +857,12 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
     if (getCode) save('pseudo', code);
     try {
       session.current = await watchStream(forced || (getCode ? await getCode(code) : code), {
-        videoEl: videoRef.current, audioEl: audioRef.current, onFilm: setFilm,
+        onFilm: setFilm,
+        onScreens: list => {
+          for (const x of list) if (known.current && x.who !== 'hote' && !known.current.has(x.who)) toast(`${displayName(x.who)} diffuse aussi`, 'ok');
+          known.current = new Set([...(known.current || []), ...list.map(x => x.who)].filter(w => list.some(x => x.who === w)));
+          setScreens(list);
+        },
         onMode: setDesk, onMark: addMark,
         onAnswer: (ref, ok) => { setIdeas(l => l.map(i => (i.ref === ref ? { ...i, state: ok ? 'yes' : 'no' } : i))); toast(ok ? 'Ton idée est retenue' : 'Ton idée n’est pas retenue', ok ? 'ok' : 'info'); },
         onEnded: () => setState(st => (st === 'live' ? 'ended' : st)),
@@ -792,10 +884,10 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   };
   // Petite fenêtre : quand le stream s'arrête, elle s'en va toute seule
-  useEffect(() => { if (state === 'live') session.current?.quality(!!mini); }, [mini, state]);
   useEffect(() => { if (mini && state === 'ended') { const t = setTimeout(onLeave, 4000); return () => clearTimeout(t); } }, [mini, state]);
-  useEffect(() => { if (state !== 'live') { setFilm(null); setDesk(null); setIdeas([]); setWriting(false); } }, [state]);
-  const aiming = !!desk?.aim && !mini && !film && state === 'live';
+  useEffect(() => { if (state !== 'live') { setFilm(null); setDesk(null); setIdeas([]); setWriting(false); setPicking(false); mine.stop(); setScreens([]); known.current = null; } }, [state]);
+  useEffect(() => { if (mine.lost) { setWriting(false); setPicking(true); } }, [mine.lost]);
+  const aiming = !!desk?.aim && !mini && !film && state === 'live' && !stage.grid && stage.main === 'hote';
   const point = e => {
     const f = aiming && frameOf(videoRef.current);
     if (!f) return;
@@ -814,8 +906,7 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
   return (
     <main className={'stage' + (state === 'live' ? ' playing' : '') + (film ? ' cinema' : '') + (aiming ? ' aiming' : '')} ref={screenRef} onDoubleClick={() => state === 'live' && !aiming && (mini ? grow() : full())}>
       <Glow />
-      <div className="picture" onClick={point}><video ref={videoRef} autoPlay playsInline /></div>
-      {!mini && state === 'live' && <Marks marks={marks} video={videoRef} />}
+      <div className="picture" onClick={point}><Screens tiles={tiles} main={stage.main} grid={stage.grid} mini={mini} els={stage.els} marks={marks} marksOn="hote" heard={muted ? null : heard} onPick={show} onHear={w => { setHeard(w); if (w) setMuted(false); }} /></div>
       {film && <FollowTube film={film} volume={volume} muted={muted} onError={code => toast(code === 'file' ? 'Cette vidéo ne s’ouvre pas chez toi. Préviens ton ami' : 'YouTube refuse de lire cette vidéo ici', 'warn')} />}
       <audio ref={audioRef} autoPlay />
 
@@ -857,11 +948,21 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
             {recv && !film && <span className="chip stats recv good"><Icon name="signal" size={14} />Reçu : {recv.w}×{recv.h}, {recv.fps} i/s</span>}
           </div>
           <div className="dock auto">
+            <AnimatePresence>{picking && (
+              <SwitchCard key={mine.on ? 'on' : 'off'} s={mine} title={mine.on ? undefined : mine.changing ? 'Connexion…' : 'Que veux-tu montrer ?'} onClose={() => setPicking(false)} onQuality={() => {}}>
+                {mine.on && <div className="share-row">
+                  <button className="soft" onClick={mine.togglePause} disabled={mine.changing || mine.lost}>{mine.paused ? 'Reprendre' : 'Mettre en pause'}</button>
+                  <button className="soft" onClick={mine.toggleMute} disabled={!mine.live.hasSound}>{mine.muted ? 'Remettre mon son' : 'Couper mon son'}</button>
+                  <button className="stop" onClick={() => { mine.stop(); setPicking(false); }}>Arrêter de diffuser</button>
+                </div>}
+              </SwitchCard>)}</AnimatePresence>
             <AnimatePresence>{writing && <IdeaForm sent={ideas} onSend={propose} onClose={() => setWriting(false)} />}</AnimatePresence>
             <div className="bar">
               <button className="round" onClick={() => setMuted(m => !m)} aria-label={muted ? 'Remettre le son' : 'Couper le son'} data-tip={muted ? 'Remettre le son' : 'Couper le son'}><Icon name={muted || volume === 0 ? 'mute' : 'volume'} size={20} /></button>
               <input id="volume" type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={e => { setVolume(+e.target.value); setMuted(false); }} aria-label="Volume" />
-              {desk && <button className={'round' + (writing ? ' on' : '')} onClick={() => setWriting(v => !v)} aria-expanded={writing} aria-label="Proposer une idée" data-tip="Proposer une idée"><Icon name="bulb" size={20} /></button>}
+              {desk && <button className={'round' + (writing ? ' on' : '')} onClick={() => { setPicking(false); setWriting(v => !v); }} aria-expanded={writing} aria-label="Proposer une idée" data-tip="Proposer une idée"><Icon name="bulb" size={20} /></button>}
+              {window.api && (desk?.salon || mine.on) && !PREVIEW_CODE && <button className={'round' + (picking || mine.on ? ' on' : '')} onClick={() => { setWriting(false); setPicking(v => !v); }} aria-expanded={picking} aria-label={mine.on ? 'Ma diffusion' : 'Diffuser aussi'} data-tip={mine.on ? 'Ma diffusion' : 'Diffuser aussi'}><Icon name="monitor" size={20} /></button>}
+              {tiles.length > 1 && <GridButton view={stage} />}
               <button className="round" onClick={full} aria-label="Plein écran" data-tip="Plein écran"><Icon name="expand" size={20} /></button>
               {onMini && <button className="round" onClick={() => onMini(true)} aria-label="Mettre en petit" data-tip="Mettre en petit"><Icon name="shrink" size={20} /></button>}
               <button className="stop" onClick={leave}>Quitter</button>

@@ -8,7 +8,11 @@ const running = {}; // { audio, hdr } : un seul de chaque à la fois
 function stop(kind) {
   const p = running[kind];
   delete running[kind];
-  if (p) { p.stdin.on('error', () => {}); p.stdin.end(); } // il s'arrête quand son entrée se ferme
+  if (!p) return;
+  const end = () => { p.stdin.on('error', () => {}); p.stdin.end(); }; // il s'arrête quand son entrée se ferme
+  // La fenêtre cachée doit survivre à la capture : si elle disparaît pendant que Chromium referme la sienne,
+  // son fil de capture se bloque et plus aucune image ne démarre jusqu'à la relance de l'appli.
+  if (kind === 'hdr') setTimeout(end, 1500); else end();
 }
 
 /** Écrans vus par Windows, avec leur mode HDR (coordonnées en pixels réels). */
