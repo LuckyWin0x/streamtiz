@@ -1,45 +1,89 @@
-# Stream entre amis
+<p align="center">
+  <img src="docs/banniere.webp" alt="Stream entre amis : ton jeu, chez tes potes. Une invitation de Léa s’affiche en bas à droite." width="100%">
+</p>
 
-Appli de bureau (Electron + React) pour streamer ton écran **et le son de ton PC** à tes amis, avec peu de latence, grâce à WebRTC et LiveKit.
+<p align="center">
+  <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Stream-entre-amis-Setup.exe"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger_pour_Windows-8390ff?style=for-the-badge" alt="Télécharger pour Windows" height="42"></a>
+</p>
+<p align="center">
+  Gratuit, 166 Mo, Windows 10 ou 11<br>
+  <a href="https://luckywin0x.github.io/stream-entre-amis/">Voir le site</a> et <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases">toutes les versions</a>
+</p>
 
-## Démarrer
+Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous plaît pas ? Restez en vocal, et laissez cette appli s’occuper de l’image. Tu passes en direct, tes amis reçoivent une invitation, et tu retournes jouer.
 
-1. Crée un compte gratuit sur https://cloud.livekit.io et un projet.
-2. Copie `.env.example` en `.env` et remplis `LIVEKIT_URL`, `LIVEKIT_API_KEY` et `LIVEKIT_API_SECRET`.
-3. Lance l'appli :
-   - `npm run dev` : mode développement (l'interface se recharge à chaque modification)
-   - `npm start` : compile puis lance
+<img src="docs/accueil.webp" alt="L’accueil de l’appli : l’écran à montrer, la liste d’amis et le dernier live" width="100%">
 
-## Utilisation
+## Ce qu’elle fait
 
-- **Streamer** : choisis un écran ou une fenêtre, une qualité, puis « Passer en direct ».
-- **Inviter** : si `native/cloudflared.exe` est présent, un seul lien pour tout le groupe est copié dès le passage en direct (à coller dans Discord ; il meurt à la fin du live). Sinon, un lien par ami.
-- **Relier Discord** (bulle en bas à gauche) : colle l'URL d'un webhook, le lien de chaque live part alors tout seul dans le salon. L'URL est chiffrée par Windows (`electron/discord.cjs`).
-- **Discord** : les voix de Discord ne sont pas envoyées dans le son du stream, pour éviter l'écho.
+- **Une image fluide.** Jusqu’à 1080p à 60 images par seconde. Avec une carte NVIDIA, c’est elle qui prépare la vidéo, pas le processeur.
+- **Pas d’écho.** Tes amis entendent le jeu, jamais leurs propres voix : le son de Discord est retiré du stream.
+- **Les bonnes couleurs en HDR.** L’image d’un écran HDR est convertie avant l’envoi, pour ne pas paraître délavée chez les autres.
+- **Regarder sans gêner.** L’invitation arrive en bas à droite. Occupé ? « En petit » ouvre le live dans un coin de l’écran.
+- **Pas de spam.** Un ami ne peut pas t’inviter en boucle, et tu peux le mettre en silence une heure.
+- **Un lien pour tout le groupe.** Tes amis peuvent aussi regarder dans leur navigateur, sans rien installer. Le lien ne marche plus dès que le live s’arrête.
+- **Des mises à jour en un clic.** Un bouton apparaît dans l’appli quand une nouvelle version est prête.
 
-## Organisation du code
+<table>
+  <tr>
+    <td width="50%"><img src="docs/amis.webp" alt="La carte Mes amis, avec le code ami, la liste et le mode Ne pas déranger"></td>
+    <td width="50%"><img src="docs/discord.webp" alt="La carte pour relier un salon Discord en trois étapes"></td>
+  </tr>
+  <tr>
+    <td>Échangez vos codes amis une seule fois, puis invitez-vous d’un clic.</td>
+    <td>Relie un salon Discord : le lien de chaque live y part tout seul.</td>
+  </tr>
+</table>
+
+## Installer
+
+1. [Télécharge le setup](https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Stream-entre-amis-Setup.exe) et ouvre-le. L’appli se lance toute seule à la fin.
+2. Choisis un pseudo, copie ton code ami et envoie-le à tes potes.
+3. **Pour regarder**, c’est tout. **Pour diffuser**, crée un compte gratuit sur [LiveKit Cloud](https://cloud.livekit.io), puis colle tes clés dans l’appli. C’est à faire une seule fois.
+
+> [!NOTE]
+> Windows peut afficher « Windows a protégé votre ordinateur », et ton antivirus peut analyser le fichier : l’appli n’a pas de signature payante. Si tu fais confiance à cette page, clique sur « Informations complémentaires », puis « Exécuter quand même ». Ne désactive jamais ton antivirus.
+
+## Vie privée
+
+- Tes clés LiveKit et ton webhook Discord sont chiffrés par Windows et restent sur ton PC.
+- La vidéo passe par ton projet LiveKit. Les invitations passent par [ntfy.sh](https://ntfy.sh), chiffrées de bout en bout.
+- Le lien de groupe passe par un tunnel Cloudflare temporaire, ouvert seulement pendant le live.
+
+## Pour les développeurs
+
+Electron, React et LiveKit, avec un petit programme en C# pour le son et le HDR.
+
+```bash
+npm install
+npm run native   # compile le programme C#, demande le SDK .NET 10
+npm start        # compile l'interface et lance l'appli
+```
+
+Copie `.env.example` en `.env` et remplis-le avec tes clés LiveKit. Ce fichier ne doit jamais être partagé.
+
+<details>
+<summary>Organisation du code</summary>
 
 | Fichier | Rôle |
 |---|---|
-| `electron/main.cjs` | Fenêtre, capture d'écran, création des accès LiveKit (la clé secrète reste ici) |
-| `electron/share.cjs`, `regarder.html`, `src/viewer.jsx` | Lien du groupe et page web des amis |
-| `electron/native.cjs`, `native/` | Programme natif (C#) : son du PC et conversion HDR. Compilé par `npm run native` (demande le SDK .NET 10) |
-| `electron/preload.cjs` | Pont sécurisé entre l'interface et `main.cjs` |
-| `src/stream.js` | Envoi et réception du stream (LiveKit) |
-| `src/App.jsx` | Interface React |
-| `src/styles.css` | Style |
+| `electron/main.cjs` | Fenêtres, capture d’écran, accès LiveKit (la clé secrète reste ici) |
+| `electron/preload.cjs` | Pont sécurisé entre l’interface et `main.cjs` |
+| `electron/native.cjs`, `native/` | Programme C# : son du PC sans Discord, conversion HDR |
+| `electron/friends.cjs`, `spam.cjs`, `popups.cjs` | Amis, règles anti-spam, notification et mini-fenêtre |
+| `electron/share.cjs`, `regarder.html`, `src/viewer.jsx` | Lien de groupe et page web. Demande `native/cloudflared.exe` |
+| `electron/discord.cjs` | Envoi du lien dans un salon Discord |
+| `electron/update.cjs` | Mises à jour |
+| `src/App.jsx`, `src/hub.jsx`, `src/stream.js` | Interface, accueil, envoi et réception du live |
+| `site/` | Le site, mis en ligne par GitHub Pages |
 
-## Installateur et site
+</details>
 
-- `npm run setup` crée `setup/Stream-entre-amis-Setup.exe` (sans tes clés LiveKit). Le projet doit être dans un dossier au chemin court, par exemple `C:\projets\stream-amis`, sinon l'outil NSIS échoue.
-- `site/` : la page de téléchargement. Copie le setup à côté de `index.html` pour que le bouton marche.
-- Dans l'appli installée, on colle ses clés LiveKit depuis l'accueil (« Je veux diffuser »). Regarder un ami n'en demande pas.
-- Amis et invitations : `electron/friends.cjs` (messages chiffrés par ntfy.sh), `spam.cjs` (anti-spam), `popups.cjs` (notification et mini-fenêtre).
+<details>
+<summary>Publier une mise à jour</summary>
 
-## Publier une mise à jour
+Augmente `"version"` dans `package.json` (1.0.0 devient 1.0.1), puis fais un push sur `main`. GitHub fabrique le setup et le publie, et les applis installées proposent la mise à jour. Sans changement de version, rien n’est publié.
 
-1. Une seule fois : écrire le dépôt GitHub **public** dans `package.json`, `"depot": "compte/nom"`, avant de donner le setup.
-2. Augmenter `"version"` dans `package.json` (1.0.0 → 1.0.1), puis push sur `main`.
-3. GitHub fabrique et publie le setup (`.github/workflows/publier.yml`). Les applis affichent « Mettre à jour » en haut (`electron/update.cjs`).
+Pour fabriquer le setup soi-même : `npm run setup`, depuis un dossier au chemin court, sinon l’outil NSIS échoue.
 
-Un push sans changer `"version"` ne publie rien. `.env` ne doit jamais être envoyé (il est dans `.gitignore`).
+</details>

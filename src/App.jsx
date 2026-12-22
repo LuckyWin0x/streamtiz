@@ -368,7 +368,7 @@ function DiscordCard({ discord, onChange, onClose }) {
           </>
         ) : (
           <>
-            <p className="hint">Le lien de chaque live y sera envoyé tout seul. À faire une seule fois :</p>
+            <p className="hint">Le lien de chaque live y sera envoyé tout seul. À faire une seule fois.</p>
             <ol>
               <li>Dans Discord, ouvre les paramètres du salon (la roue dentée).</li>
               <li>Va dans Intégrations, puis Webhooks, et crée un webhook.</li>
