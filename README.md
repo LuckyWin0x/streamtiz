@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="docs/banniere.webp" alt="Stream entre amis : ton jeu, chez tes potes. Une invitation de Léa s’affiche en bas à droite." width="100%">
+  <img src="docs/banniere.webp" alt="Streamtiz : ton jeu, chez tes potes. Une invitation de Léa s’affiche en bas à droite." width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Stream-entre-amis-Setup.exe"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger_pour_Windows-8390ff?style=for-the-badge" alt="Télécharger pour Windows" height="42"></a>
+  <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Streamtiz-Setup.exe"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger_pour_Windows-8390ff?style=for-the-badge" alt="Télécharger pour Windows" height="42"></a>
 </p>
 <p align="center">
   Gratuit, 166 Mo, Windows 10 ou 11<br>
-  <a href="https://luckywin0x.github.io/stream-entre-amis/">Voir le site</a> et <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases">toutes les versions</a>
+  <a href="https://luckywin0x.github.io/stream-entre-amis/">Voir le site</a> et <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases">les nouveautés</a>
 </p>
 
 Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous plaît pas ? Restez en vocal, et laissez cette appli s’occuper de l’image. Tu passes en direct, tes amis reçoivent une invitation, et tu retournes jouer.
@@ -21,6 +21,7 @@ Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous pla�
 - **Les bonnes couleurs en HDR.** L’image d’un écran HDR est convertie avant l’envoi, pour ne pas paraître délavée chez les autres.
 - **Regarder sans gêner.** L’invitation arrive en bas à droite. Occupé ? « En petit » ouvre le live dans un coin de l’écran.
 - **Pas de spam.** Un ami ne peut pas t’inviter en boucle, et tu peux le mettre en silence une heure.
+- **Tout se change en plein live.** Montre une autre fenêtre, change la qualité, ou mets en pause pour cacher ton écran, sans couper tes amis.
 - **Un lien pour tout le groupe.** Tes amis peuvent aussi regarder dans leur navigateur, sans rien installer. Le lien ne marche plus dès que le live s’arrête.
 - **Des mises à jour en un clic.** Un bouton apparaît dans l’appli quand une nouvelle version est prête.
 
@@ -37,7 +38,7 @@ Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous pla�
 
 ## Installer
 
-1. [Télécharge le setup](https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Stream-entre-amis-Setup.exe) et ouvre-le. L’appli se lance toute seule à la fin.
+1. [Télécharge le setup](https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Streamtiz-Setup.exe) et ouvre-le. L’appli se lance toute seule à la fin.
 2. Choisis un pseudo, copie ton code ami et envoie-le à tes potes.
 3. **Pour regarder**, c’est tout. **Pour diffuser**, crée un compte gratuit sur [LiveKit Cloud](https://cloud.livekit.io), puis colle tes clés dans l’appli. C’est à faire une seule fois.
 
@@ -82,7 +83,7 @@ Copie `.env.example` en `.env` et remplis-le avec tes clés LiveKit. Ce fichier 
 <details>
 <summary>Publier une mise à jour</summary>
 
-Augmente `"version"` dans `package.json` (1.0.0 devient 1.0.1), puis fais un push sur `main`. GitHub fabrique le setup et le publie, et les applis installées proposent la mise à jour. Sans changement de version, rien n’est publié.
+Augmente `"version"` dans `package.json` (1.0.0 devient 1.0.1), écris ce qui change dans `NOUVEAUTES.md` sous `## 1.0.1`, puis fais un push sur `main`. GitHub fabrique le setup et le publie, et les applis installées proposent la mise à jour. Sans changement de version, rien n’est publié.
 
 Pour fabriquer le setup soi-même : `npm run setup`, depuis un dossier au chemin court, sinon l’outil NSIS échoue.
 

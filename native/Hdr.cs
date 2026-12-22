@@ -133,7 +133,7 @@ float4 psMap(V i) : SV_Target {
         int outW = maxW, outH = maxH;
 
         // Fenêtre de sortie : jamais activée, sans bouton dans la barre des tâches, hors de l'écran
-        var hwnd = CreateWindowExW(0x08000000 | 0x00000080, "Static", "Stream entre amis (HDR)", 0x80000000 | 0x10000000, -32000 + 100, -32000 + 100, outW, outH, 0, 0, 0, 0);
+        var hwnd = CreateWindowExW(0x08000000 | 0x00000080, "Static", "Streamtiz (HDR)", 0x80000000 | 0x10000000, -32000 + 100, -32000 + 100, outW, outH, 0, 0, 0, 0);
         if (hwnd == 0) throw new Exception("fenêtre de sortie impossible");
         using var factory = DXGI.CreateDXGIFactory2<IDXGIFactory2>(false);
         using var swap = factory.CreateSwapChainForHwnd(dev, hwnd, new SwapChainDescription1 { Width = (uint)outW, Height = (uint)outH, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new SampleDescription(1, 0), SwapEffect = SwapEffect.FlipDiscard });

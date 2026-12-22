@@ -43,31 +43,95 @@ export async function bestQuality() {
   return navigator.hardwareConcurrency >= 8 && (await easy(1920, 1080, 60, '1f')) ? '1080p60' : '1080p30';
 }
 
-export async function startStream({ sourceId, quality, onViewers, onEnded }) {
-  const q = QUALITIES[quality];
+/** Capture une source. Un jeu qui charge peut bloquer la carte graphique : on réessaie, puis on capture directement, sans conversion HDR. */
+async function grab(sourceId, q) {
+  const constraints = { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } };
+  for (const plan of ['natif', 'natif', 'direct']) {
+    const direct = plan === 'direct';
+    const { hdr } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps }, direct);
+    const media = await firstImage(constraints);
+    if (media) { media.getVideoTracks()[0].contentHint = q.fps >= 60 ? 'motion' : 'detail'; return { media, hdr, direct }; } // jeu = fluidité, bureau = netteté
+  }
+  throw new Error('Windows n’envoie pas l’image. Mets le jeu en « fenêtré sans bordure », ou attends qu’il ait fini de charger, puis réessaie.');
+}
+
+/** L'image envoyée pendant une pause ou un changement de source : rien de ton écran n'y apparaît. */
+function makeCover(q) {
+  const c = document.createElement('canvas'); c.width = q.w; c.height = q.h;
+  const g = c.getContext('2d', { alpha: false }), u = q.h / 1080;
+  let text = '';
+  const draw = () => {
+    const bg = g.createLinearGradient(0, 0, c.width, c.height); bg.addColorStop(0, '#262a55'); bg.addColorStop(0.55, '#17181e'); bg.addColorStop(1, '#3a2a2b');
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+    g.save(); g.translate(c.width / 2 - 96 * u, c.height / 2 - 190 * u); g.scale(3 * u, 3 * u);
+    g.fillStyle = '#8390ff'; g.beginPath(); g.roundRect(4, 10, 38, 30, 9); g.fill();
+    g.fillStyle = '#ff9e7a'; g.beginPath(); g.roundRect(22, 24, 38, 30, 9); g.fill();
+    g.fillStyle = '#fff'; g.fill(new Path2D('M31 24H42V31A9 9 0 0133 40H22V33A9 9 0 0131 24Z')); g.restore();
+    g.textAlign = 'center'; g.fillStyle = '#eceef4'; g.font = `700 ${72 * u}px "Gabarito Variable", sans-serif`; g.fillText(text, c.width / 2, c.height / 2 + 110 * u);
+  };
+  const stream = c.captureStream(5), timer = setInterval(draw, 400); // redessinée pour les amis qui arrivent pendant la pause
+  return { stream, say: t => { text = t; draw(); }, stop: () => { clearInterval(timer); stream.getTracks().forEach(t => t.stop()); } };
+}
+
+/** onView(image affichée) : ce que voient les amis. onLost : la fenêtre partagée s'est fermée. */
+export async function startStream({ sourceId, quality, onViewers, onEnded, onView, onLost }) {
+  let q = QUALITIES[quality];
   publishing = true;
-  let media, sound, room, audioError = null, stopped = false;
+  let media, sound, room, cover, audioError = null, stopped = false, paused = false, muted = false, switching = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
     publishing = false;
     room?.disconnect();
     media?.getTracks().forEach(t => t.stop());
+    cover?.stop();
     sound?.stop();
     window.api.releaseCapture();
   };
+  // La fenêtre partagée se ferme : le live continue avec l'écran de pause, on ne montre jamais autre chose à sa place
+  const guard = m => m.getVideoTracks()[0].addEventListener('ended', e => {
+    e.stopImmediatePropagation(); // sinon LiveKit retire la vidéo du salon
+    if (stopped || switching || m !== media) return;
+    pause(true).then(onLost);
+  });
+  const sender = () => room.localParticipant.getTrackPublication(Track.Source.ScreenShare).track;
+  const show = async stream => { await sender().replaceTrack(stream.getVideoTracks()[0], true); onView?.(stream); };
+  const hear = () => { if (sound) sound.track.enabled = !muted && !paused; };
+  const hide = text => { cover ??= makeCover(q); cover.say(text); return show(cover.stream); };
+  const pause = async on => {
+    paused = on; hear();
+    if (on) await hide('Petite pause');
+    else await show(media);
+  };
+  // Change de source ou de qualité sans couper le live
+  const change = async (id, name) => {
+    if (switching) return;
+    switching = true;
+    const old = { id: session.sourceId, q, name: session.quality };
+    const take = async (src, k) => {
+      const next = await grab(src, QUALITIES[k]);
+      if (stopped) { next.media.getTracks().forEach(t => t.stop()); window.api.releaseCapture(); throw new Error('Le live est arrêté.'); }
+      guard(next.media); media = next.media;
+      Object.assign(session, { media, hdr: next.hdr, direct: next.direct, sourceId: src, quality: k });
+    };
+    try {
+      await hide(paused ? 'Petite pause' : 'Un instant…');
+      media.getTracks().forEach(t => t.stop());
+      let failed = null;
+      try { await take(id, name); } catch (e) { if (stopped) throw e; failed = e; await take(old.id, old.name); } // échec : on revient à la source d'avant
+      const now = QUALITIES[session.quality];
+      const rtp = sender().sender, p = rtp.getParameters();
+      for (const e of p.encodings) { if (e.maxBitrate) e.maxBitrate = Math.round(e.maxBitrate * now.bitrate / q.bitrate); e.maxFramerate = now.fps; }
+      await rtp.setParameters(p);
+      q = now;
+      if (!paused) await show(media);
+      if (failed) throw failed;
+    } finally { switching = false; }
+  };
+  const session = { sourceId, quality };
   try {
-  // Electron intercepte cet appel (voir main.cjs) et fournit la source choisie.
-  const constraints = { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } };
-  // Un jeu qui charge peut bloquer la carte graphique : on réessaie, puis on capture directement, sans conversion HDR.
-  let hdr = false, direct = false;
-  for (const plan of ['natif', 'natif', 'direct']) {
-    direct = plan === 'direct';
-    ({ hdr } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps }, direct));
-    media = await firstImage(constraints);
-    if (media) break;
-  }
-  if (!media) throw new Error('Windows n’envoie pas l’image. Mets le jeu en « fenêtré sans bordure », ou attends qu’il ait fini de charger, puis réessaie.');
+  const first = await grab(sourceId, q);
+  media = first.media; guard(media);
   // Si le son du PC ne peut pas être capturé, on streame quand même l'image.
   try { sound = await capturePcAudio(); } catch (e) { audioError = e.message; }
 
@@ -76,7 +140,6 @@ export async function startStream({ sourceId, quality, onViewers, onEnded }) {
   await room.connect(url, token);
 
   const [video] = media.getVideoTracks();
-  video.contentHint = q.fps >= 60 ? 'motion' : 'detail'; // jeu = fluidité, bureau = netteté
   const encoding = { maxBitrate: q.bitrate, maxFramerate: q.fps };
   await room.localParticipant.publishTrack(video, {
     source: Track.Source.ScreenShare,
@@ -104,7 +167,6 @@ export async function startStream({ sourceId, quality, onViewers, onEnded }) {
   room.on(RoomEvent.ParticipantConnected, p => onViewers(list(), { type: 'join', who: p.identity }));
   room.on(RoomEvent.ParticipantDisconnected, p => onViewers(list(), { type: 'leave', who: p.identity }));
   room.on(RoomEvent.Disconnected, onEnded);
-  video.addEventListener('ended', onEnded); // la fenêtre partagée a été fermée
 
   // Statistiques d'envoi (résolution, images/s, débit)
   let last = null;
@@ -121,17 +183,19 @@ export async function startStream({ sourceId, quality, onViewers, onEnded }) {
     return { width: best.frameWidth, height: best.frameHeight, fps: Math.round(best.framesPerSecond || 0), kbps, tired: best.qualityLimitationReason === 'cpu' };
   };
 
-  return {
+  return Object.assign(session, {
     roomName,
     media,
     audioError,
-    hdr,
-    direct, // capture de secours utilisée
+    hdr: first.hdr,
+    direct: first.direct, // capture de secours utilisée
     stats,
     hasSound: !!sound,
-    setMuted: m => { if (sound) sound.track.enabled = !m; },
+    setMuted: m => { muted = m; hear(); },
+    pause: on => { if (!switching) return pause(on); },
+    change,
     stop,
-  };
+  });
   } catch (e) { stop(); throw e; } // rien ne reste allumé si le démarrage échoue
 }
 

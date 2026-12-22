@@ -29,6 +29,8 @@ const PATHS = {
   key: 'M8 19a4 4 0 100-8 4 4 0 000 8zM11 12l8-8M16 7l3 3',
   close: 'M6 6l12 12M18 6L6 18',
   play: 'M8 5l11 7-11 7z',
+  pause: 'M8.500 5v14M15.500 5v14',
+  swap: 'M21 10V4H3v12h7M14 14h7M18 11l3 3-3 3M21 19h-7M17 16l-3 3 3 3',
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
 };
 export function Icon({ name, size = 18 }) {

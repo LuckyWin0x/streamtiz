@@ -35,4 +35,11 @@ jobs:
           npm run setup
           # Une seule commande : la version n'est visible qu'une fois les trois fichiers envoyés.
           V=$(node -p "require('./package.json').version")
-          gh release create "v$V" setup/Stream-entre-amis-Setup.exe setup/Stream-entre-amis-Setup.exe.blockmap setup/latest.yml --target "$GITHUB_SHA" --title "$V" --generate-notes
+          awk -v v="## $V" '$0==v{p=1;next} /^## /{p=0} p' NOUVEAUTES.md > notes.md
+          gh release create "v$V" setup/Streamtiz-Setup.exe setup/Streamtiz-Setup.exe.blockmap setup/latest.yml --target "$GITHUB_SHA" --title "Streamtiz $V" --notes-file notes.md
+      # Les notes suivent toujours NOUVEAUTES.md, aussi pour les versions déjà publiées
+      - run: |
+          for V in $(sed -n 's/^## //p' NOUVEAUTES.md); do
+            awk -v v="## $V" '$0==v{p=1;next} /^## /{p=0} p' NOUVEAUTES.md > notes.md
+            if gh release view "v$V" >/dev/null 2>&1; then gh release edit "v$V" --notes-file notes.md; fi
+          done

@@ -224,3 +224,9 @@ body:has(.veil) .toasts { bottom: auto; top: 50px; }
 
 .update { -webkit-app-region: no-drag; height: 26px; margin-left: 8px; padding: 0 14px; border-radius: 13px; background: var(--act); color: var(--act-ink); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; } .update:hover:not(:disabled) { filter: brightness(1.1); }
 .update:disabled { opacity: 1; cursor: default; color: #fff; background: linear-gradient(90deg, #5a66d6 var(--p), #ffffff1f 0); }
+
+/* ---------- Changer de fenêtre pendant le live ---------- */
+.swapper { width: 520px; } .swapper .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-height: 214px; overflow-y: auto; padding: 4px; margin: 0 -4px; scrollbar-width: thin; }
+.swapper .frame { width: auto; height: 90px; } .swapper .frame:disabled { cursor: default; } .swapper[aria-busy=true] .frame { opacity: .5; }
+.swapper .seg { background: #ffffff12; } .swapper .quality { margin: 0; justify-content: space-between; } .swapper .quality button { flex: 1; } .swapper .seg + .round.small { background: #ffffff12; }
+.chip.rest { background: #fff; color: #15161b; }

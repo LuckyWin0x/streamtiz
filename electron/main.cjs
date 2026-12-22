@@ -65,7 +65,7 @@ let tray = null;
 let liveId = 0; // change à chaque début et fin de live
 let previewWin = null; // fenêtre "Voir comme un ami"
 
-function createWindow({ hash, title = 'Stream entre amis', width = 1280, height = 717, options } = {}) {
+function createWindow({ hash, title = 'Streamtiz', width = 1280, height = 717, options } = {}) {
   const win = new BrowserWindow({
     width,
     height,
@@ -133,7 +133,7 @@ function showTray(closed) {
   if (!friends.reachable()) { tray?.destroy(); tray = null; return; }
   if (!tray) {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({ width: 16, height: 16 }));
-    tray.setToolTip('Stream entre amis');
+    tray.setToolTip('Streamtiz');
     tray.on('click', openMain);
   }
   tray.setContextMenu(Menu.buildFromTemplate([

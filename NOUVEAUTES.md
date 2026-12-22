@@ -1,0 +1,38 @@
+# Nouveautés
+
+Ce fichier remplit la page « Releases » de GitHub. Une section `## x.y.z` par version.
+
+## 1.1.0
+**Le logiciel s’appelle maintenant Streamtiz.**
+
+### Nouveau
+- **Changer de fenêtre en plein live.** Clique sur le nouveau bouton de la barre, puis sur l’écran ou la fenêtre à montrer. Tes amis restent connectés.
+- **Changer la qualité en plein live**, au même endroit.
+- **Pause.** Un bouton cache ton écran et coupe le son : tes amis voient « Petite pause ». Pratique pour taper un mot de passe.
+
+### Amélioré
+- Si la fenêtre partagée se ferme, le live ne s’arrête plus. Tes amis voient l’écran de pause, et tu choisis quoi montrer ensuite.
+
+### Bon à savoir
+- Le changement de fenêtre prend environ 2 secondes.
+- Le fichier à télécharger s’appelle maintenant `Streamtiz-Setup.exe`. Si tu as déjà l’appli, clique simplement sur « Mettre à jour » en haut de la fenêtre.
+
+## 1.0.3
+### Amélioré
+- La capture demande moins de travail à la carte graphique pendant un jeu.
+- L’image reste en pleine qualité même sans plein écran. Seule la mini-fenêtre reçoit une version légère.
+- À la première ouverture, la qualité est choisie selon ton PC : 720p sur les petites configs.
+
+### Bon à savoir
+- Le stream ne peut pas être plus fluide que le jeu. S’il tourne à 30 images par seconde, choisis « 1080p, 30 i/s ».
+
+## 1.0.2
+### Corrigé
+- Le live ne démarrait pas toujours pendant le chargement d’un jeu (« Timeout starting video source »). L’appli réessaie maintenant toute seule, puis passe par une capture de secours.
+
+## 1.0.1
+### Corrigé
+- Première version complète, avec les mises à jour directement dans l’appli.
+
+## 1.0.0
+**N’utilise pas cette version : elle est incomplète et ne sait pas se mettre à jour.** Prends la plus récente.

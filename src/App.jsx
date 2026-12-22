@@ -33,6 +33,10 @@ function useStreamer() {
   const [sent, setSent] = useState(false); // lien envoyé dans Discord
   const [preparing, setPreparing] = useState(false); // lien du groupe en cours de création
   const [muted, setMuted] = useState(false);
+  const [view, setView] = useState(null); // l'image que voient les amis
+  const [paused, setPaused] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [lost, setLost] = useState(false); // la fenêtre partagée s'est fermée
   const [friends, setFriends] = useState(() => load('friends', [])); // pseudos déjà invités
   useEffect(() => save('friends', friends), [friends]);
   const liveRef = useRef(null);
@@ -45,7 +49,7 @@ function useStreamer() {
     const t = setInterval(async () => {
       const v = await live.stats(); setStats(v);
       hard = v?.tired ? hard + 1 : 0;
-      if (hard === 12 && live.quality !== '720p30') toast('Ton PC a du mal à suivre. Au prochain live, choisis une qualité plus légère', 'warn');
+      if (hard === 12 && live.quality !== '720p30') toast('Ton PC a du mal à suivre. Choisis une qualité plus légère avec le bouton « Changer de fenêtre »', 'warn');
     }, 1000);
     return () => clearInterval(t);
   }, [live]);
@@ -56,7 +60,7 @@ function useStreamer() {
     met.current = new Set();
     was?.stop();
     liveRef.current = null;
-    setLive(null); setViewers([]); setInvites([]); setStats(null); setMuted(false); setGroupLink(null); setSent(false); setPreparing(false);
+    setLive(null); setViewers([]); setInvites([]); setStats(null); setMuted(false); setView(null); setPaused(false); setChanging(false); setLost(false); setGroupLink(null); setSent(false); setPreparing(false);
     window.api.shareStop();
   };
 
@@ -76,9 +80,11 @@ function useStreamer() {
           if (ev?.type === 'leave') toast(`${displayName(ev.who)} est parti`);
         },
         onEnded: () => { if (liveRef.current) { stop(); toast('Stream arrêté'); } },
+        onView: setView,
+        onLost: () => { setPaused(true); setLost(true); toast('La fenêtre partagée s’est fermée. Tes amis voient un écran de pause', 'warn'); },
       });
       session.startedAt = Date.now();
-      session.quality = quality;
+      setView(session.media);
       liveRef.current = session;
       setLive(session);
       // Le lien du groupe se prépare en arrière-plan, puis il est copié tout seul
@@ -110,9 +116,24 @@ function useStreamer() {
   };
 
   const toggleMute = () => { live.setMuted(!muted); setMuted(!muted); };
+  const togglePause = async () => {
+    if (changing || lost) return;
+    try { await live.pause(!paused); setPaused(!paused); } catch (e) { toast(e.message || String(e), 'warn'); }
+  };
+  const change = async (sourceId, quality) => {
+    if (changing) return false;
+    setChanging(true);
+    try {
+      await live.change(sourceId, quality);
+      if (lost) { await live.pause(false); setPaused(false); setLost(false); } // on repart avec la nouvelle fenêtre
+      if (live.direct) toast('Capture de secours : l’image passe, mais les couleurs HDR peuvent être plus claires', 'warn');
+      return true;
+    } catch (e) { if (liveRef.current === live) toast(e.message || String(e), 'warn'); return false; }
+    finally { setChanging(false); }
+  };
   const forget = who => setFriends(list => list.filter(f => f !== who));
 
-  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, stop, invite, toggleMute, forget };
+  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, stop, invite, toggleMute, forget, view, paused, changing, lost, togglePause, change };
 }
 
 /* ================= La fenêtre : colonne à gauche, scène à droite ================= */
@@ -230,7 +251,7 @@ function MainRoom() {
     <>
     <AnimatePresence>{intro && <Intro onDone={() => setIntro(false)} />}</AnimatePresence>
     <div className={'room app' + (s.live ? ' on-air' : '') + (settled ? ' settled' : intro ? '' : ' open')} onTransitionEnd={e => e.target === e.currentTarget && e.propertyName === 'clip-path' && setSettled(true)}>
-      <TitleBar><Logo size={20} />Stream entre amis<UpdateButton /></TitleBar>
+      <TitleBar><Logo size={20} />Streamtiz<UpdateButton /></TitleBar>
 
       <nav className="rail" aria-label="Navigation">
         {[['hub', 'home', 'Accueil'], ['stream', 'monitor', 'Diffuser'], ['watch', 'play', 'Regarder un ami']].filter(([k]) => canStream || k !== 'stream').map(([k, icon, label]) => (
@@ -413,7 +434,10 @@ function StreamMode({ s, mates, inviteMate, config, guide, inviting, setInviting
     setSourceId(id => (list.some(x => x.id === id) ? id : list.find(x => x.screen)?.id ?? list[0]?.id ?? null));
   };
   useEffect(() => { if (!s.live) refresh(); }, [!!s.live]);
-  useEffect(() => { if (s.live && videoRef.current) videoRef.current.srcObject = s.live.media; }, [s.live]);
+  useEffect(() => { if (s.live && videoRef.current) videoRef.current.srcObject = s.view; }, [s.live, s.view]);
+  const [switcher, setSwitcher] = useState(false);
+  useEffect(() => { if (!s.live) setSwitcher(false); }, [!!s.live]);
+  useEffect(() => { if (s.lost) { setInviting(false); setSwitcher(true); } }, [s.lost]);
 
   const selected = sources?.find(x => x.id === sourceId);
   useAmbient(s.live ? videoRef : imgRef, s.live ? 'live' : sourceId);
@@ -436,11 +460,11 @@ function StreamMode({ s, mates, inviteMate, config, guide, inviting, setInviting
       <div className="top">
         {s.live && (
           <>
-            <span className="chip red"><i className="live-dot" />En direct</span>
+            {s.paused ? <span className="chip rest">En pause, ton écran est caché</span> : <span className="chip red"><i className="live-dot" />En direct</span>}
             <span className={'chip stats ' + health} title={sending ? `${(s.stats.kbps / 1000).toFixed(1)} Mbit/s` : undefined}>
               <Icon name="signal" size={14} />{sending ? `${s.stats.width}×${s.stats.height}, ${s.stats.fps} i/s` : 'En attente d’un ami'}
             </span>
-            {s.live.hdr && <span className="chip hdr" title="Tes amis voient les bonnes couleurs, même sans écran HDR">HDR converti</span>}
+            {s.live.hdr && !s.paused && <span className="chip hdr" title="Tes amis voient les bonnes couleurs, même sans écran HDR">HDR converti</span>}
           </>
         )}
         <div className="bubbles">
@@ -495,13 +519,17 @@ function StreamMode({ s, mates, inviteMate, config, guide, inviting, setInviting
         ) : (
           <motion.div key="bar" className="dock" {...rise}>
             <AnimatePresence>{inviting && <InviteCard s={s} mates={mates} inviteMate={inviteMate} onClose={() => setInviting(false)} />}</AnimatePresence>
+            <AnimatePresence>{switcher && <SwitchCard s={s} onClose={() => setSwitcher(false)} onQuality={setQuality} />}</AnimatePresence>
             <div className="bar">
               <span className="time">{elapsed}</span>
               <button className={'round' + (s.muted ? ' off' : '')} onClick={s.toggleMute} disabled={!s.live.hasSound} aria-pressed={s.muted}
                 aria-label={s.muted ? 'Remettre le son' : 'Couper le son'} data-tip={!s.live.hasSound ? 'Son du PC indisponible' : s.muted ? 'Remettre le son pour tes amis' : 'Couper le son pour tes amis'}>
                 <Icon name={s.muted || !s.live.hasSound ? 'mute' : 'volume'} size={20} />
               </button>
-              <button className={'round' + (inviting ? ' on' : '')} onClick={() => setInviting(v => !v)} aria-expanded={inviting} aria-label="Inviter un ami" data-tip="Inviter un ami"><Icon name="addUser" size={20} /></button>
+              <button className={'round' + (s.paused ? ' off' : '')} onClick={s.togglePause} disabled={s.changing || s.lost} aria-pressed={s.paused}
+                aria-label={s.paused ? 'Reprendre' : 'Mettre en pause'} data-tip={s.paused ? 'Remontrer ton écran' : 'Pause : cache ton écran et coupe le son'}><Icon name={s.paused ? 'play' : 'pause'} size={20} /></button>
+              <button className={'round' + (switcher ? ' on' : '')} onClick={() => { setInviting(false); setSwitcher(v => !v); }} aria-expanded={switcher} aria-label="Changer de fenêtre" data-tip="Changer de fenêtre ou de qualité"><Icon name="swap" size={20} /></button>
+              <button className={'round' + (inviting ? ' on' : '')} onClick={() => { setSwitcher(false); setInviting(v => !v); }} aria-expanded={inviting} aria-label="Inviter un ami" data-tip="Inviter un ami"><Icon name="addUser" size={20} /></button>
               <button className="round" onClick={() => window.api.openPreview(s.live.roomName)} aria-label="Voir comme un ami" data-tip="Voir comme un ami"><Icon name="eye" size={20} /></button>
               <button className="stop" onClick={s.stop}>Arrêter</button>
             </div>
@@ -509,6 +537,39 @@ function StreamMode({ s, mates, inviteMate, config, guide, inviting, setInviting
         )}
       </AnimatePresence>
     </main>
+  );
+}
+
+/* Changer de fenêtre ou de qualité sans couper le live. Un clic suffit. */
+function SwitchCard({ s, onClose, onQuality }) {
+  const [list, setList] = useState(null);
+  const [kind, setKind] = useState(() => (s.live.sourceId.startsWith('screen') ? 'screen' : 'window'));
+  const refresh = () => { setList(null); window.api.listSources().then(setList); };
+  useEffect(refresh, []);
+  const shown = (list || []).filter(x => (kind === 'screen' ? x.screen : !x.screen));
+  const pick = async id => { if (await s.change(id, s.live.quality)) onClose(); };
+  const setQ = async k => { if (await s.change(s.live.sourceId, k)) onQuality(k); };
+  return (
+    <motion.section className="card swapper" aria-label="Changer de fenêtre" aria-busy={s.changing} {...rise}>
+      <header><h2>{s.changing ? 'Changement en cours…' : s.lost ? 'Choisis quoi montrer' : 'Montrer autre chose'}</h2><button className="round small" onClick={onClose} aria-label="Fermer"><Icon name="close" size={16} /></button></header>
+      <div className="pick-tools">
+        <div className="seg">
+          {[['screen', 'Écrans'], ['window', 'Fenêtres']].map(([k, label]) => <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{label}</button>)}
+        </div>
+        <button className={'round small' + (list ? '' : ' busy')} onClick={refresh} title="Actualiser" aria-label="Actualiser la liste"><Icon name="refresh" size={17} /></button>
+      </div>
+      <div className="grid">
+        {shown.map(x => (
+          <button key={x.id} className={'frame' + (x.id === s.live.sourceId && !s.lost ? ' on' : '')} disabled={s.changing || (x.id === s.live.sourceId && !s.lost)} title={x.name} aria-label={'Montrer ' + x.name} onClick={() => pick(x.id)}>
+            <img src={x.thumb} alt="" /><span>{x.name}</span>
+          </button>
+        ))}
+        {!shown.length && <p className="none">{!list ? 'Un instant…' : kind === 'screen' ? 'Aucun écran trouvé.' : 'Aucune fenêtre ouverte.'}</p>}
+      </div>
+      {!s.lost && <div className="seg quality" role="radiogroup" aria-label="Qualité du live">
+        {Object.entries(QUALITIES).map(([k, q]) => <button key={k} role="radio" aria-checked={k === s.live.quality} disabled={s.changing} className={k === s.live.quality ? 'on' : ''} title={QUALITY_HINT[k]} onClick={() => k !== s.live.quality && setQ(k)}>{q.label}</button>)}
+      </div>}
+    </motion.section>
   );
 }
 

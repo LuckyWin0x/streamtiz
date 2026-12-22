@@ -21,7 +21,7 @@ export function Intro({ onDone }) {
         <motion.g {...come(90, 14)}><rect {...LOGO.b} width="38" height="30" rx="9" fill="#ff9e7a" /></motion.g>
         <motion.path d={LOGO.lit} fill="#fff" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.68, type: 'spring', stiffness: 320, damping: 14 }} />
       </svg>
-      <h1 className="intro-title"><motion.span initial={{ y: '115%' }} animate={{ y: 0 }} transition={{ delay: 0.85, duration: 0.6, ease }}>Stream entre amis</motion.span></h1>
+      <h1 className="intro-title"><motion.span initial={{ y: '115%' }} animate={{ y: 0 }} transition={{ delay: 0.85, duration: 0.6, ease }}>Streamtiz</motion.span></h1>
     </motion.div>
   );
 }
