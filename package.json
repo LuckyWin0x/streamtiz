@@ -1,6 +1,6 @@
 {
   "name": "stream-amis",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Streamer son écran à ses amis, en fluide, via WebRTC (LiveKit)",
   "main": "electron/main.cjs",
@@ -9,8 +9,7 @@
     "build": "vite build",
     "native": "dotnet publish native/capture.csproj -c Release -o native/bin/out",
     "start": "vite build && electron .",
-    "setup": "vite build && electron-builder --win nsis --publish never",
-    "publier": "vite build && electron-builder --win nsis --publish always"
+    "setup": "vite build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
