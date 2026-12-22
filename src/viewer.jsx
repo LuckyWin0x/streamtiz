@@ -2,8 +2,7 @@
 import { createRoot } from 'react-dom/client';
 import { WatchMode } from './App.jsx';
 import { ToastProvider } from './ui.jsx';
-import '@fontsource-variable/gabarito';
-import '@fontsource-variable/figtree';
+import '@fontsource-variable/mona-sans/wdth.css';
 import './styles.css';
 
 const getCode = async pseudo => {

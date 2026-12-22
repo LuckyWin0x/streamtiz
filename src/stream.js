@@ -72,7 +72,7 @@ function makeCover(q) {
     g.fillStyle = '#8390ff'; g.beginPath(); g.roundRect(4, 10, 38, 30, 9); g.fill();
     g.fillStyle = '#ff9e7a'; g.beginPath(); g.roundRect(22, 24, 38, 30, 9); g.fill();
     g.fillStyle = '#fff'; g.fill(new Path2D('M31 24H42V31A9 9 0 0133 40H22V33A9 9 0 0131 24Z')); g.restore();
-    g.textAlign = 'center'; g.fillStyle = '#eceef4'; g.font = `700 ${72 * u}px "Gabarito Variable", sans-serif`; g.fillText(text, c.width / 2, c.height / 2 + 110 * u);
+    g.textAlign = 'center'; g.fillStyle = '#eceef4'; g.font = `500 ${72 * u}px "Mona Sans Variable", sans-serif`; g.fillText(text, c.width / 2, c.height / 2 + 110 * u);
   };
   const stream = c.captureStream(5), timer = setInterval(draw, 400); // redessinée pour les amis qui arrivent pendant la pause
   return { stream, say: t => { text = t; draw(); }, stop: () => { clearInterval(timer); stream.getTracks().forEach(t => t.stop()); } };
@@ -176,12 +176,13 @@ async function broadcast({ sourceId, quality, connect, leave, onView, onLost }) 
     const layers = (await track?.getSenderStats?.()) || [];
     if (!layers.length) return null;
     const active = layers.filter(l => l.framesPerSecond > 0); // les qualités que personne ne regarde sont en pause
+    // tight : la connexion n'accorde pas la moitié du débit voulu (Chromium ne le signale pas quand il envoie plusieurs qualités)
     const best = (active.length ? active : layers).reduce((a, b) => ((b.frameWidth || 0) > (a.frameWidth || 0) ? b : a));
     const bytes = layers.reduce((s, l) => s + (l.bytesSent || 0), 0);
     const now = performance.now();
     const kbps = last ? Math.round(((bytes - last.bytes) * 8) / (now - last.now)) : 0;
     last = { bytes, now };
-    return { width: best.frameWidth, height: best.frameHeight, fps: Math.round(best.framesPerSecond || 0), kbps, tired: best.qualityLimitationReason === 'cpu' };
+    return { width: best.frameWidth, height: best.frameHeight, fps: Math.round(best.framesPerSecond || 0), kbps, tired: best.qualityLimitationReason === 'cpu', tight: best.framesPerSecond > 0 && best.frameWidth >= q.w * 0.9 && best.targetBitrate < q.bitrate * 0.5 };
   };
 
   return Object.assign(session, {

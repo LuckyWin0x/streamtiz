@@ -18,5 +18,6 @@ module.exports = {
   npmRebuild: false,
   electronLanguages: ['fr', 'en-US'],
   win: { target: 'nsis', icon: 'electron/icon.png' },
-  nsis: { oneClick: true, perMachine: false, artifactName: 'Streamtiz-Setup.exe', installerLanguages: ['fr_FR'], language: '1036', shortcutName: 'Streamtiz' },
+  // La fenêtre du setup est dessinée dans installeur/ ; les mises à jour, elles, restent invisibles.
+  nsis: { oneClick: false, perMachine: false, include: 'installeur/installer.nsh', warningsAsErrors: false, artifactName: 'Streamtiz-Setup.exe', installerLanguages: ['fr_FR'], language: '1036', shortcutName: 'Streamtiz' },
 };

@@ -33,6 +33,12 @@ jobs:
           npm ci
           npm run native
           npm run setup
+      # Le setup est essayé pour de vrai avant d'être publié : installation, mise à jour, désinstallation
+      - if: steps.v.outputs.new
+        shell: powershell
+        run: ./installeur/essai.ps1 -Setup "$PWD/setup/Streamtiz-Setup.exe" -Images "$env:RUNNER_TEMP/essai"
+      - if: steps.v.outputs.new
+        run: |
           # Une seule commande : la version n'est visible qu'une fois les trois fichiers envoyés.
           V=$(node -p "require('./package.json').version")
           awk -v v="## $V" '$0==v{p=1;next} /^## /{p=0} p' NOUVEAUTES.md > notes.md

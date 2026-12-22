@@ -7,31 +7,30 @@
 <meta property="og:title" content="Streamtiz"><meta property="og:description" content="Montre ton jeu à tes amis, pendant que vous parlez sur Discord.">
 <link rel="icon" href="logo.png">
 <style>
-@font-face { font-family: Titre; src: url(titre.woff2); font-weight: 400 900; font-display: swap; }
-@font-face { font-family: Texte; src: url(texte.woff2); font-weight: 300 900; font-display: swap; }
-:root { --bg: #17181e; --panel: #1f2129; --ink: #eceef4; --soft: #b4b9c7; --act: #8390ff; --peach: #ff9e7a; }
+@font-face { font-family: Mona; src: url(mona.woff2); font-weight: 200 900; font-display: swap; }
+:root { --bg: #100f1f; --panel: #1b192f; --ink: #f3f2fa; --soft: #bab7cd; --act: #95a0ff; --peach: #ff9e7a; }
 * { box-sizing: border-box; margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 18px/1.55 Texte, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
-h1, h2, h3, .go, .pop strong { font-family: Titre, 'Segoe UI', sans-serif; line-height: 1.1; letter-spacing: -.012em; text-wrap: balance; }
+body { background: var(--bg); color: var(--ink); font: 18px/1.55 Mona, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .go, .pop strong { font-family: Mona, 'Segoe UI', sans-serif; line-height: 1.1; letter-spacing: -.03em; text-wrap: balance; }
 a { color: inherit; } :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 button { font: inherit; color: inherit; border: 0; cursor: pointer; }
-.go { display: inline-block; padding: 17px 34px; border-radius: 32px; background: var(--act); color: #12131b; font-size: 21px; font-weight: 700; text-decoration: none; transition: filter .15s, transform .12s; } .go:hover { filter: brightness(1.1); } .go:active { transform: scale(.97); }
+.go { display: inline-block; padding: 17px 34px; border-radius: 32px; background: #fff; color: #14122a; font-size: 20px; font-weight: 600; text-decoration: none; transition: filter .15s, transform .12s; } .go:hover { filter: brightness(.92); } .go:active { transform: scale(.97); }
 /* Le premier écran EST le jeu, avec une vraie invitation qui arrive en bas à droite */
 .play { position: relative; height: min(100svh, 1000px); min-height: 640px; margin: 0 14px; border-radius: 0 0 38px 38px; overflow: hidden; background: #1a1b3a url(jeu.jpg) center 70% / cover; }
 .play::before { content: ''; position: absolute; inset: 0; background: radial-gradient(85% 100% at 0 45%, #0d0e22e8, #0d0e2280 48%, transparent 76%); }
-.brand { position: absolute; left: 5vw; top: 30px; display: flex; align-items: center; gap: 12px; font: 700 20px Titre, sans-serif; } .brand img { width: 38px; }
-.say { position: absolute; left: 5vw; top: 50%; translate: 0 -54%; width: min(620px, 88vw); } .say h1 { font-size: clamp(46px, 6.4vw, 88px); font-weight: 800; line-height: .98; } .say p { margin: 22px 0 32px; font-size: 20px; max-width: 34ch; color: #dfe2ee; } .say small { display: block; margin-top: 16px; font-size: 15px; color: #c8cce0; }
+.brand { position: absolute; left: 5vw; top: 30px; display: flex; align-items: center; gap: 12px; font: 600 20px Mona, sans-serif; } .brand img { width: 38px; }
+.say { position: absolute; left: 5vw; top: 50%; translate: 0 -54%; width: min(620px, 88vw); } .say h1 { font-size: clamp(46px, 6.4vw, 88px); font-weight: 550; line-height: .98; } .say p { margin: 22px 0 32px; font-size: 20px; max-width: 34ch; color: #dfe2ee; } .say small { display: block; margin-top: 16px; font-size: 15px; color: #c8cce0; }
 .pop { position: absolute; right: 26px; bottom: 26px; width: 370px; max-width: calc(100% - 32px); padding: 18px; border-radius: 22px; background: var(--panel); box-shadow: 0 30px 80px -16px #000c, 0 0 0 1px #ffffff17; animation: in .6s 1s cubic-bezier(.2, 1, .3, 1) backwards; } @keyframes in { from { transform: translateY(130%); } }
-.who { display: flex; align-items: center; gap: 13px; line-height: 1.3; color: var(--soft); font-size: 16px; } .who i { width: 46px; height: 46px; flex: none; border-radius: 50%; background: #f3a6c8; color: #15161b; display: grid; place-items: center; font: 700 19px Titre; } .pop strong { display: block; color: #fff; font-size: 19px; }
-.do { display: flex; gap: 8px; margin-top: 18px; } .do button { flex: 1; height: 44px; border-radius: 14px; background: #ffffff1c; font-size: 15.5px; font-weight: 600; } .do button:hover { background: #ffffff30; } .do button:first-child { background: var(--act); color: #12131b; }
+.who { display: flex; align-items: center; gap: 13px; line-height: 1.3; color: var(--soft); font-size: 16px; } .who i { width: 46px; height: 46px; flex: none; border-radius: 50%; background: #f3a6c8; color: #15161b; display: grid; place-items: center; font: 700 19px Mona; } .pop strong { display: block; color: #fff; font-size: 19px; }
+.do { display: flex; gap: 8px; margin-top: 18px; } .do button { flex: 1; height: 44px; border-radius: 22px; background: #ffffff1c; font-size: 15.5px; font-weight: 600; } .do button:hover { background: #ffffff30; } .do button:first-child { background: #fff; color: #14122a; }
 .view { position: absolute; right: 26px; bottom: 26px; width: 350px; aspect-ratio: 16/9; max-width: calc(100% - 32px); border-radius: 18px; overflow: hidden; background: #123; box-shadow: 0 30px 80px -16px #000c, 0 0 0 1px #ffffff2b; transition: width .55s cubic-bezier(.6, 0, .1, 1); } .view::before { content: ''; position: absolute; inset: 0; background: url(jeu.jpg) 78% 60% / 135%; transform: scaleX(-1); filter: hue-rotate(-95deg) saturate(1.1); } .view.big { width: min(1080px, calc(100% - 52px)); } [hidden] { display: none !important; }
 .view div { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 8px; } .view button, .again { height: 36px; padding: 0 16px; border-radius: 18px; background: #14151bed; font-size: 15px; font-weight: 600; } .again { position: absolute; right: 26px; bottom: 26px; height: 44px; border-radius: 22px; }
 main { max-width: 1180px; margin: auto; padding: 0 5vw; }
-.why { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px 70px; padding: 120px 0 110px; } .why h2 { font-size: clamp(34px, 4.4vw, 56px); font-weight: 750; } .why p { color: var(--soft); } .why .lead { font-size: 21px; align-self: end; } .why dl { grid-column: 1 / -1; margin-top: 44px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px; } dt { font: 700 23px/1.2 Titre, sans-serif; margin-bottom: 8px; } dd { margin: 0; color: var(--soft); }
+.why { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px 70px; padding: 120px 0 110px; } .why h2 { font-size: clamp(34px, 4.4vw, 56px); font-weight: 550; } .why p { color: var(--soft); } .why .lead { font-size: 21px; align-self: end; } .why dl { grid-column: 1 / -1; margin-top: 44px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px; } dt { font: 600 22px/1.2 Mona, sans-serif; margin-bottom: 8px; } dd { margin: 0; color: var(--soft); }
 .shot { display: block; width: 100%; height: auto; border-radius: 26px; box-shadow: 0 50px 140px -40px #8a5a8f, 0 0 0 1px #ffffff17; }
-.how { padding: 120px 0 90px; } .how h2 { font-size: clamp(32px, 4vw, 48px); font-weight: 750; margin-bottom: 40px; } .how ol { padding: 0; list-style: none; counter-reset: n; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; } .how li { counter-increment: n; background: var(--panel); border-radius: 26px; padding: 26px; color: var(--soft); } .how li::before { content: counter(n); font: 800 44px/1 Titre; color: var(--peach); } .how h3 { font-size: 22px; color: var(--ink); margin: 14px 0 8px; }
+.how { padding: 120px 0 90px; } .how h2 { font-size: clamp(32px, 4vw, 48px); font-weight: 550; margin-bottom: 40px; } .how ol { padding: 0; list-style: none; counter-reset: n; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; } .how li { counter-increment: n; background: var(--panel); border-radius: 26px; padding: 26px; color: var(--soft); } .how li::before { content: counter(n); font: 550 44px/1 Mona; color: var(--peach); } .how h3 { font-size: 22px; color: var(--ink); margin: 14px 0 8px; }
 .note { margin-top: 26px; color: var(--soft); max-width: 74ch; font-size: 16.5px; } .note b { color: var(--ink); }
-footer { background: var(--act); color: #12131b; margin: 0 14px; border-radius: 38px 38px 0 0; padding: 74px 5vw; display: flex; align-items: center; justify-content: space-between; gap: 30px; flex-wrap: wrap; } footer h2 { font-size: clamp(34px, 4.6vw, 60px); font-weight: 800; } footer .go { background: #14151b; color: #fff; }
+footer { background: radial-gradient(90% 160% at 100% 110%, #ff7a59, transparent 62%), radial-gradient(70% 140% at 62% 0, #a3164f, transparent 70%), #3038b4; color: #fff; margin: 0 14px; border-radius: 38px 38px 0 0; padding: 74px 5vw; display: flex; align-items: center; justify-content: space-between; gap: 30px; flex-wrap: wrap; } footer h2 { font-size: clamp(34px, 4.6vw, 60px); font-weight: 550; } footer .go { background: #fff; color: #14122a; }
 @media (max-width: 860px) { body { font-size: 17px; } .play { margin: 0; } .say { top: 104px; translate: none; } .why, .why dl, .how ol { grid-template-columns: 1fr; } .why { padding: 80px 0; gap: 20px; } .how { padding: 80px 0; } .pop, .view, .again { right: 16px; bottom: 16px; } footer { margin: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -43,7 +42,7 @@ footer { background: var(--act); color: #12131b; margin: 0 14px; border-radius: 
     <h1>Ton jeu, chez tes potes</h1>
     <p>Restez en vocal sur Discord. L’appli s’occupe de l’image, en 1080p à 60 images par seconde.</p>
     <a class="go" href="https://github.com/LuckyWin0x/streamtiz/releases/latest/download/Streamtiz-Setup.exe">Télécharger pour Windows</a>
-    <small>Gratuit, 166 Mo, Windows 10 ou 11</small>
+    <small>Gratuit, 167 Mo, Windows 10 ou 11</small>
   </div>
   <section class="pop" aria-label="Exemple d’invitation">
     <div class="who"><i>L</i><p><strong>Léa</strong>t’invite à regarder son écran</p></div>
@@ -61,7 +60,7 @@ footer { background: var(--act); color: #12131b; margin: 0 14px; border-radius: 
       <div><dt>Les bonnes couleurs</dt><dd>Un écran HDR donne souvent une image trop claire chez les autres. Ici, elle est convertie avant l’envoi.</dd></div>
       <div><dt>Regarder sans gêner</dt><dd>Une invitation arrive en bas à droite. Occupé ? Ouvre-la en petit dans un coin, et agrandis plus tard.</dd></div>
       <div><dt>Plusieurs streams, un salon</dt><dd>Tes amis diffusent aussi. Mets tous les écrans en grille, ou un en grand et les autres à côté.</dd></div>
-      <div><dt>Vidéo à plusieurs</dt><dd>Choisis une vidéo sur YouTube, sans quitter l’appli. Elle démarre, s’arrête et avance en même temps chez tout le monde.</dd></div>
+      <div><dt>Vidéo à plusieurs</dt><dd>Choisis une vidéo sur YouTube ou sur Internet, sans quitter l’appli. Elle démarre, s’arrête et avance en même temps chez tout le monde.</dd></div>
       <div><dt>Coder avec Claude</dt><dd>Un texte bien net, des amis qui montrent du doigt et une boîte à idées. Toi seul décides ce que Claude reçoit.</dd></div>
       <div><dt>Une petite fenêtre qui suit</dt><dd>Lance-la vers un coin, comme sur un téléphone. Elle reste au-dessus de ton jeu, sans le gêner.</dd></div>
     </dl>
@@ -72,7 +71,7 @@ footer { background: var(--act); color: #12131b; margin: 0 14px; border-radius: 
     <ol>
       <li><h3>Installe l’appli</h3>Ouvre le fichier téléchargé. Elle se lance toute seule à la fin.</li>
       <li><h3>Ajoute tes amis</h3>Choisis un pseudo, copie ton code ami et envoie-le. L’autre n’a plus qu’à accepter.</li>
-      <li><h3>Regarde, ou diffuse</h3>Regarder ne demande aucun compte. Pour diffuser, il faut un compte LiveKit gratuit, une seule fois.</li>
+      <li><h3>Regarde, ou diffuse</h3>Regarder ne demande aucun compte. Pour diffuser, l’appli t’aide à créer un compte LiveKit gratuit, une seule fois.</li>
     </ol>
     <p class="note"><b>Windows affiche peut-être « Windows a protégé votre ordinateur ».</b> C’est normal pour une petite appli sans signature payante. Si le lien vient bien d’un ami de confiance, clique sur « Informations complémentaires », puis « Exécuter quand même ».</p>
   </section>

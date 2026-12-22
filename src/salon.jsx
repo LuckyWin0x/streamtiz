@@ -7,6 +7,11 @@ import { Marks } from './coder.jsx';
 export const MAX_SCREENS = 6; // hôte compris
 export const ME = 'moi';
 
+// Une petite réserve d'image et de son chez celui qui regarde. Sans elle, chaque hoquet du réseau se voit :
+// avec 2 % de pertes, 20 i/s au lieu de 57 ; avec un Wi-Fi qui hoquette, des blocages de 150 ms.
+const RESERVE = 250; // ms de retard en plus, la même pour l'image et le son : ils restent ensemble
+const cushion = track => { if (track.receiver && 'jitterBufferTarget' in track.receiver) track.receiver.jitterBufferTarget = RESERVE; };
+
 /** Suit les écrans des autres : [{ who, video, sound }], l'hôte en premier. */
 export function watchScreens(room, onChange) {
   const tell = () => {
@@ -16,6 +21,7 @@ export function watchScreens(room, onChange) {
     }).filter(Boolean);
     onChange(all.sort((a, b) => (b.who === 'hote') - (a.who === 'hote')));
   };
+  room.on(RoomEvent.TrackSubscribed, cushion);
   // après l'événement : LiveKit n'a pas encore retiré la piste au moment où il prévient
   for (const e of [RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackUnpublished, RoomEvent.ParticipantDisconnected]) room.on(e, () => setTimeout(tell, 0));
 }

@@ -1,0 +1,33 @@
+# Essai du setup, sans rien publier : un push sur la branche essai-setup. Les captures arrivent sur la branche essai-images.
+name: Essai du setup
+on:
+  push:
+    branches: [essai-setup]
+permissions:
+  contents: write
+jobs:
+  essai:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: |
+          curl -sSLo native/cloudflared.exe https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe
+          echo "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264 *native/cloudflared.exe" | sha256sum -c -
+          npm ci
+          npm run native
+          npm run setup
+      - shell: powershell
+        run: ./installeur/essai.ps1 -Setup "$PWD/setup/Streamtiz-Setup.exe" -Images "$PWD/essai"
+      - if: always()
+        run: |
+          mkdir -p essai && cd essai && ls -la ../setup > taille.txt || true
+          git init -q -b essai-images && git add -A
+          git -c user.name=essai -c user.email=essai@users.noreply.github.com commit -qm "Captures de l'essai"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" essai-images

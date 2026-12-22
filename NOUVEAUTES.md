@@ -2,6 +2,23 @@
 
 Ce fichier remplit la page « Releases » de GitHub. Une section `## x.y.z` par version.
 
+## 1.6.0
+### Nouveau
+- **Un tout nouveau style.** Un fond de couleur qui bouge doucement, une police plus élégante, des boutons plus clairs et une nouvelle animation de lancement.
+- **Une première ouverture guidée.** Tu veux juste regarder tes amis ? Aucun compte à créer. Tu veux diffuser ? L’appli t’accompagne étape par étape pour créer ton compte LiveKit gratuit.
+- **YouTube ou Internet.** Pour regarder une vidéo ensemble, choisis où chercher : sur YouTube, ou sur tout le web.
+- **Un nouveau setup**, dans le style de l’appli. Tu peux choisir le dossier et garder ou non le raccourci sur le bureau.
+- **Des sons de clic** très légers. Pour les couper, clique sur la cloche.
+
+### Amélioré
+- **Moins de saccades chez ceux qui regardent**, surtout avec un Wi-Fi capricieux. En échange, l’image arrive avec un quart de seconde de retard en plus.
+- **L’appli te prévient si ta connexion est trop juste** pour la qualité choisie.
+
+### Bon à savoir
+- Le fond animé s’arrête dès que tu diffuses, ou que ton jeu passe devant : il ne prend rien à tes performances.
+- Netflix, Disney+ et beaucoup de sites de streaming protègent leurs vidéos : elles ne peuvent pas être lancées ensemble.
+- L’appli n’a pas de signature payante. Windows ou ton antivirus peuvent donc encore demander une confirmation à l’installation.
+
 ## 1.5.0
 ### Nouveau
 - **Diffusez à plusieurs dans le même salon.** Un ami qui regarde ton live clique sur « Diffuser aussi » et choisit ce qu’il montre. Jusqu’à 6 écrans en même temps, le tien compris.

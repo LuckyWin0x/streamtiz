@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { QUALITIES, bestQuality, startStream, watchStream } from './stream.js';
 import { FollowTube, Player, hostParty } from './party.jsx';
 import { Browse } from './browse.jsx';
 import { GridButton, MAX_SCREENS, ME, Screens, useDiet, useStage } from './salon.jsx';
 import { IdeaForm, clean, IdeasCard, MarkWindow, Marks, frameOf, useMarks } from './coder.jsx';
-import { Guide, Intro } from './welcome.jsx';
-import { Hub, KeysCard } from './hub.jsx';
-import { Avatar, Icon, Logo, TitleBar, ToastProvider, avatarColor, chime, displayName, useAmbient, useElapsed, useToast } from './ui.jsx';
+import { Guide, Intro, Start } from './welcome.jsx';
+import { Fluide } from './fluide.jsx';
+import { Hub } from './hub.jsx';
+import { Avatar, Icon, Logo, TitleBar, ToastProvider, avatarColor, chime, displayName, useAmbient, useElapsed, useThud, useToast } from './ui.jsx';
 
 const spring = { type: 'spring', stiffness: 360, damping: 32 };
 const QUALITY_HINT = { '720p30': 'Petit PC ou connexion faible', '1080p30': 'Bureau, films', '1080p60': 'Jeux', texte: 'Code et terminal : lettres bien nettes, 15 i/s' };
@@ -60,10 +61,12 @@ function useStreamer() {
 
   useEffect(() => {
     if (!live) return;
-    let hard = 0; // secondes d'affilée où l'encodage n'arrive pas à suivre
+    let hard = 0, slow = 0; // secondes d'affilée où l'encodage, ou la connexion, n'arrive pas à suivre
     const t = setInterval(async () => {
       const v = await live.stats(); setStats(v);
       hard = v?.tired ? hard + 1 : 0;
+      slow = v?.tight ? slow + 1 : 0;
+      if (slow === 12) toast(live.quality === '720p30' ? 'Ta connexion est trop juste : tes amis voient une image allégée' : 'Ta connexion est trop juste : tes amis voient une image allégée. Une qualité plus basse sera plus régulière', 'warn');
       if (hard === 12 && live.quality !== '720p30') toast('Ton PC a du mal à suivre. Choisis une qualité plus légère avec le bouton « Changer de fenêtre »', 'warn');
     }, 1000);
     return () => clearInterval(t);
@@ -260,7 +263,9 @@ function MainRoom() {
   const [joinCode, setJoinCode] = useState(null);
   const [query, setQuery] = useState(''); // recherche tapée sur l'accueil
   const [coding, setCoding] = useState(false); // arrivé par « Coder avec Claude »
-  const [keysOpen, setKeysOpen] = useState(false);
+  const [start, setStart] = useState(() => !canStream && !load('startDone', false) ? 'choice' : null); // parcours de départ : 'choice', 0 (compte) ou fermé
+  const keysOpen = start !== null;
+  const closeStart = () => { setStart(null); save('startDone', true); };
   const [settled, setSettled] = useState(false); // ouverture terminée
   const [people, setPeople] = useState(null); // moi, mes amis et mes réglages (voir friends.cjs)
   const [friendsOpen, setFriendsOpen] = useState(false);
@@ -272,9 +277,11 @@ function MainRoom() {
   const [discord, setDiscord] = useState(null); // { name } si un salon est relié
   useEffect(() => { window.api?.discordStatus().then(setDiscord); }, []);
   const [sounds, setSounds] = useState(() => load('sounds', true));
+  useThud(() => load('sounds', true));
   const toggleSounds = () => { save('sounds', !sounds); setSounds(!sounds); if (!sounds) { chime('join'); setTimeout(() => chime('leave'), 1100); toast('D’abord une arrivée, puis un départ'); } };
   const closeGuide = () => { setGuide(false); save('guideDone', true); };
   const s = useStreamer();
+  const frame = useRef(null), reduced = useReducedMotion();
   const tab = s.live?.party && mode === 'stream' ? 'party' : mode; // une session vidéo remplace l'écran « Diffuser »
   const toast = useToast();
   useEffect(() => { window.api?.config().then(setConfig); }, []);
@@ -302,7 +309,8 @@ function MainRoom() {
   return (
     <>
     <AnimatePresence>{intro && <Intro onDone={() => setIntro(false)} />}</AnimatePresence>
-    <div className={'room app' + (s.live ? ' on-air' : '') + (settled ? ' settled' : intro ? '' : ' open')} onTransitionEnd={e => e.target === e.currentTarget && e.propertyName === 'transform' && setSettled(true)}>
+    <Fluide root={frame} back={.3} run={!intro && !keysOpen && !reduced && tab === 'hub' && !s.live} kick={tab + !!s.live + canStream + settled + !!people + intro} />
+    <div ref={frame} className={'room app' + (s.live ? ' on-air' : '') + (settled ? ' settled' : intro ? '' : ' open')} onTransitionEnd={e => e.target === e.currentTarget && e.propertyName === 'transform' && setSettled(true)}>
       <TitleBar><Logo size={20} />Streamtiz<UpdateButton /></TitleBar>
 
       <nav className="rail" aria-label="Navigation">
@@ -328,20 +336,21 @@ function MainRoom() {
         </div>
         <span className="push" />
         {canStream && <button className="nav chat" onClick={() => setDiscordOpen(true)} aria-label="Relier Discord" data-tip={discord ? 'Discord est relié' : 'Relier Discord'}><Icon name="chat" size={20} />{discord && <i className="live-dot ok" />}</button>}
-        <button className="nav bell" onClick={toggleSounds} aria-pressed={sounds} aria-label="Sons d’arrivée et de départ" data-tip={sounds ? 'Couper les sons d’arrivée' : 'Activer les sons d’arrivée'}><Icon name={sounds ? 'bell' : 'bellOff'} size={20} /></button>
+        <button className="nav bell" onClick={toggleSounds} aria-pressed={sounds} aria-label="Sons de l’appli" data-tip={sounds ? 'Couper les sons' : 'Activer les sons'}><Icon name={sounds ? 'bell' : 'bellOff'} size={20} /></button>
         {canStream && <button className="nav help" onClick={() => { setMode('stream'); setGuide(true); }} aria-label="Comment ça marche ?" data-tip="Comment ça marche ?">?</button>}
       </nav>
 
       {(tab === 'party' || s.live?.party) && <PartyMode s={s} query={query} covered={friendsOpen || discordOpen || keysOpen} hidden={tab !== 'party'} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} inviting={inviting} setInviting={setInviting} onLive={() => setMode('stream')} />}
       {tab === 'hub' && <Hub s={s} people={people} mates={mates} here={here} last={s.last} canStream={canStream} quality={(QUALITIES[load('quality')] || QUALITIES['1080p60']).label}
         onGo={async id => { await s.start(id, QUALITIES[load('quality')] ? load('quality') : '1080p60'); setMode('stream'); }}
-        onPick={() => { setCoding(false); setMode('stream'); }} onCode={() => { setCoding(true); setMode('stream'); }} onFilm={q => { s.clearError(); setQuery(q); setMode('party'); }} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setKeysOpen(true)}
+        onPick={() => { setCoding(false); setMode('stream'); }} onCode={() => { setCoding(true); setMode('stream'); }} onFilm={q => { s.clearError(); setQuery(q); setMode('party'); }} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setStart(0)}
         onJoin={c => { setJoinCode(c); setMode('watch'); }} />}
       {tab === 'stream'
         ? <StreamMode s={s} coding={coding} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} config={config} inviting={inviting} setInviting={setInviting}
             guide={guide && !intro && <Guide key="guide" group={!!s.groupLink} preparing={s.preparing} sent={s.sent} step={!s.live ? 0 : s.viewers.length ? 3 : s.invites.length ? 2 : 1} onClose={closeGuide} />} />
         : tab === 'watch' && <WatchMode autoCode={joinCode} />}
-      {keysOpen && <KeysCard onClose={() => setKeysOpen(false)} onDone={() => { setKeysOpen(false); setCanStream(true); window.api.config().then(setConfig); toast('Tu peux diffuser', 'ok'); }} />}
+      {keysOpen && !intro && <Start from={start} onClose={closeStart} onWatch={() => { closeStart(); if (!people?.me) setFriendsOpen(true); }}
+        onDone={() => { closeStart(); setCanStream(true); window.api.config().then(setConfig); setGuide(!load('guideDone', false)); setMode('stream'); toast('Tu peux diffuser', 'ok'); }} />}
       <AnimatePresence>{friendsOpen && people && <FriendsCard people={people} setPeople={setPeople} canStream={canStream} onClose={() => setFriendsOpen(false)} />}</AnimatePresence>
       <AnimatePresence>{discordOpen && <DiscordCard discord={discord} onChange={setDiscord} onClose={() => setDiscordOpen(false)} />}</AnimatePresence>
     </div>

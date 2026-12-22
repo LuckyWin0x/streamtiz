@@ -1,6 +1,6 @@
 {
   "name": "stream-amis",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Streamer son écran à ses amis, en fluide, via WebRTC (LiveKit)",
   "main": "electron/main.cjs",
@@ -17,8 +17,7 @@
     "livekit-server-sdk": "^2.6.0"
   },
   "devDependencies": {
-    "@fontsource-variable/figtree": "^5.3.1",
-    "@fontsource-variable/gabarito": "^5.3.1",
+    "@fontsource-variable/mona-sans": "^5.3.1",
     "@vitejs/plugin-react": "^4.3.1",
     "concurrently": "^9.0.1",
     "electron": "^45.8.2",

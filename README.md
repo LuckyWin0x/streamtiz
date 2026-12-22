@@ -6,7 +6,7 @@
   <a href="https://github.com/LuckyWin0x/streamtiz/releases/latest/download/Streamtiz-Setup.exe"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger_pour_Windows-8390ff?style=for-the-badge" alt="Télécharger pour Windows" height="42"></a>
 </p>
 <p align="center">
-  Gratuit, 166 Mo, Windows 10 ou 11<br>
+  Gratuit, 167 Mo, Windows 10 ou 11<br>
   <a href="https://luckywin0x.github.io/streamtiz/">Voir le site</a> et <a href="https://github.com/LuckyWin0x/streamtiz/releases">les nouveautés</a>
 </p>
 
@@ -24,7 +24,7 @@ Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous pla�
 - **Tout se change en plein live.** Montre une autre fenêtre, change la qualité, ou mets en pause pour cacher ton écran, sans couper tes amis.
 - **Coder avec Claude, à plusieurs.** Ton code reste bien lisible, tes amis montrent un endroit du doigt et te proposent des idées.
 - **Plusieurs streams dans un salon.** Tes amis diffusent aussi, tous les écrans se rangent en grille ou autour d’un grand.
-- **Vidéo à plusieurs.** Choisis une vidéo sur YouTube, sans quitter l’appli : elle avance, s’arrête et reprend en même temps chez tout le monde.
+- **Vidéo à plusieurs.** Choisis une vidéo sur YouTube ou sur Internet, sans quitter l’appli : elle avance, s’arrête et reprend en même temps chez tout le monde.
 - **Un lien pour tout le groupe.** Tes amis peuvent aussi regarder dans leur navigateur, sans rien installer. Le lien ne marche plus dès que le live s’arrête.
 - **Des mises à jour en un clic.** Un bouton apparaît dans l’appli quand une nouvelle version est prête.
 
@@ -41,9 +41,9 @@ Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous pla�
 
 ## Installer
 
-1. [Télécharge le setup](https://github.com/LuckyWin0x/streamtiz/releases/latest/download/Streamtiz-Setup.exe) et ouvre-le. L’appli se lance toute seule à la fin.
+1. [Télécharge le setup](https://github.com/LuckyWin0x/streamtiz/releases/latest/download/Streamtiz-Setup.exe) ouvre-le et clique sur « Installer ». L’appli se lance toute seule à la fin.
 2. Choisis un pseudo, copie ton code ami et envoie-le à tes potes.
-3. **Pour regarder**, c’est tout. **Pour diffuser**, crée un compte gratuit sur [LiveKit Cloud](https://cloud.livekit.io), puis colle tes clés dans l’appli. C’est à faire une seule fois.
+3. **Pour regarder**, c’est tout. **Pour diffuser**, l’appli te guide pas à pas pour créer un compte gratuit sur [LiveKit Cloud](https://cloud.livekit.io). C’est à faire une seule fois.
 
 > [!NOTE]
 > Windows peut afficher « Windows a protégé votre ordinateur », et ton antivirus peut analyser le fichier : l’appli n’a pas de signature payante. Si tu fais confiance à cette page, clique sur « Informations complémentaires », puis « Exécuter quand même ». Ne désactive jamais ton antivirus.
@@ -78,6 +78,7 @@ Copie `.env.example` en `.env` et remplis-le avec tes clés LiveKit. Ce fichier 
 | `electron/share.cjs`, `regarder.html`, `src/viewer.jsx` | Lien de groupe et page web. Demande `native/cloudflared.exe` |
 | `electron/discord.cjs` | Envoi du lien dans un salon Discord |
 | `electron/update.cjs` | Mises à jour |
+| `installeur/` | La fenêtre du setup, ses images et son essai automatique |
 | `src/App.jsx`, `src/hub.jsx`, `src/stream.js` | Interface, accueil, envoi et réception du live |
 | `site/` | Le site, mis en ligne par GitHub Pages |
 
@@ -86,7 +87,7 @@ Copie `.env.example` en `.env` et remplis-le avec tes clés LiveKit. Ce fichier 
 <details>
 <summary>Publier une mise à jour</summary>
 
-Augmente `"version"` dans `package.json` (1.0.0 devient 1.0.1), écris ce qui change dans `NOUVEAUTES.md` sous `## 1.0.1`, puis fais un push sur `main`. GitHub fabrique le setup et le publie, et les applis installées proposent la mise à jour. Sans changement de version, rien n’est publié.
+Augmente `"version"` dans `package.json` (1.0.0 devient 1.0.1), écris ce qui change dans `NOUVEAUTES.md` sous `## 1.0.1`, puis fais un push sur `main`. GitHub fabrique le setup, l’essaie (installation, mise à jour, désinstallation), puis le publie, et les applis installées proposent la mise à jour. Sans changement de version, rien n’est publié.
 
 Pour fabriquer le setup soi-même : `npm run setup`, depuis un dossier au chemin court, sinon l’outil NSIS échoue.
 

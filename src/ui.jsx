@@ -100,6 +100,38 @@ export function chime(kind) {
   clearTimeout(rest); rest = setTimeout(() => audio.suspend(), 2500); // rien ne tourne entre deux sons
 }
 
+/* ---------- Son de clic : un souffle grave, à peine posé. Les actions principales laissent une note chaude très douce ---------- */
+let hush;
+export function thud(ctx, big, t0) {
+  const out = ctx.createBiquadFilter(); out.type = 'lowpass'; out.frequency.value = 620; out.connect(ctx.destination);
+  const tone = (from, to, t, level, rise, tail) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + .1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + rise); g.gain.setTargetAtTime(0, t + rise, tail / 5); // montée douce : aucun claquement
+    o.connect(g).connect(out); o.start(t); o.stop(t + rise + tail * 1.6);
+  };
+  tone(230, 140, t0, .034, .016, .15);
+  if (!big) return;
+  tone(200, 125, t0 + .11, .036, .02, .2);
+  for (const [f, part] of [[146.8, .02], [220, .012], [293.7, .007]]) tone(f, f, t0 + .12, part, .06, .7);
+}
+/** Un seul écouteur pour tous les boutons de l'appli. `on()` dit si les sons sont activés. */
+export function useThud(on) {
+  useEffect(() => {
+    let last = 0;
+    const click = e => {
+      const b = e.target.closest?.('button');
+      if (!b || b.closest('.win') || performance.now() - last < 60 || !on()) return;
+      last = performance.now();
+      hush ??= new AudioContext({ latencyHint: 'interactive' }); hush.resume();
+      thud(hush, b.matches('.go, .screen'), hush.currentTime + .005);
+      clearTimeout(hush.rest); hush.rest = setTimeout(() => hush.suspend(), 2500);
+    };
+    document.addEventListener('click', click, true);
+    return () => document.removeEventListener('click', click, true);
+  }, []);
+}
+
 /* ---------- Avatar : couleur stable dérivée du pseudo ---------- */
 const COLORS = ['#ffb38a', '#8fe0b8', '#9ad4f7', '#f3a6c8', '#c9b5ff', '#f4d488', '#8fdcd6'];
 export const displayName = id => String(id).split('#')[0];

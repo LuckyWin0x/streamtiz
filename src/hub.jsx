@@ -1,5 +1,6 @@
 // Le hub d'accueil : lancer un live en un clic, voir ses amis, rejoindre avec un code.
 import { useEffect, useRef, useState } from 'react';
+import { PLACES, PlaceChoice, savedPlace } from './browse.jsx';
 import { Avatar, Icon, displayName, useAmbient, useElapsed } from './ui.jsx';
 
 const hour = new Date().getHours();
@@ -14,6 +15,7 @@ export function Hub({ s, people, mates, here, last, canStream, quality, onGo, on
   const [screen, setScreen] = useState(null);
   const [code, setCode] = useState('');
   const [link, setLink] = useState('');
+  const [place, setPlace] = useState(savedPlace);
   const film = e => { e.preventDefault(); if (canStream) onFilm(link.trim()); else onKeys(); };
   const img = useRef();
   const video = useRef();
@@ -37,7 +39,7 @@ export function Hub({ s, people, mates, here, last, canStream, quality, onGo, on
         </form>
       </header>
 
-      <section className={'hero' + (canStream ? '' : ' bare')}>
+      <section className={'hero' + (canStream ? '' : ' bare see')}>
         {s.live ? <video ref={video} autoPlay muted playsInline /> : screen && <img ref={img} src={screen.thumb} alt="" />}
         <div className="hero-in">
           {s.live ? (
@@ -60,14 +62,15 @@ export function Hub({ s, people, mates, here, last, canStream, quality, onGo, on
         </div>
       </section>
 
-      <form className="act cine" onSubmit={film}>
+      <form className="act cine show" onSubmit={film}>
         <div className="art" aria-hidden="true"><i className="screen"><Icon name="play" size={30} /></i><Avatar id="Alex" size={34} /><Avatar id="Sam" size={34} /></div>
+        <PlaceChoice place={place} onChange={setPlace} disabled={!!s.live} />
         <h2>Regarder ensemble</h2>
         <p>Choisis une vidéo : elle se lance au même moment chez tout le monde.</p>
-        <div className="field"><input value={link} onChange={e => setLink(e.target.value)} placeholder="Chercher sur YouTube" aria-label="Chercher sur YouTube" autoComplete="off" disabled={!!s.live} /><button className="go" disabled={!!s.live || s.busy}>{link.trim() ? 'Chercher' : 'Choisir'}</button></div>
+        <div className="field"><input value={link} onChange={e => setLink(e.target.value)} placeholder={PLACES[place].hint} aria-label={PLACES[place].hint} autoComplete="off" disabled={!!s.live} /><button className="go" disabled={!!s.live || s.busy}>{link.trim() ? 'Chercher' : 'Choisir'}</button></div>
       </form>
 
-      <section className="act dev">
+      <section className={'act dev' + (canStream ? ' see' : '')}>
         <div className="art" aria-hidden="true"><i className="lines">{[[0, 34, 52], [1, 60, 30], [1, 26, 74], [2, 48, 0], [1, 40, 36], [0, 18, 0]].map(([d, x, y], k) => <span key={k} style={{ marginLeft: d * 16 }}><b style={{ width: x }} /><b style={{ width: y }} /></span>)}</i><em><i /><b>Léa</b></em></div>
         <h2>Coder avec Claude</h2>
         <p>Texte bien net. Tes amis montrent du doigt et proposent des idées.</p>
@@ -93,31 +96,5 @@ export function Hub({ s, people, mates, here, last, canStream, quality, onGo, on
         ) : <p className="hint">{canStream ? 'Sa durée et tes spectateurs s’afficheront ici.' : 'Rien pour l’instant.'}</p>}
       </section>
     </main>
-  );
-}
-
-/* Clés LiveKit, pour diffuser depuis l'appli installée */
-export function KeysCard({ onDone, onClose }) {
-  const [v, setV] = useState({ url: '', key: '', secret: '' });
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async e => {
-    e.preventDefault(); setBusy(true); setError('');
-    const r = await window.api.saveKeys(v);
-    setBusy(false);
-    if (r.error) setError(r.error); else onDone();
-  };
-  const field = (k, label, type) => <input type={type} value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value })} placeholder={label} aria-label={label} autoComplete="off" autoFocus={k === 'url'} />;
-  return (
-    <div className="veil" onMouseDown={e => e.target === e.currentTarget && onClose()} onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <form className="card discord" role="dialog" aria-modal="true" aria-label="Diffuser depuis ce PC" onSubmit={submit}>
-        <header><h2>Diffuser depuis ce PC</h2><button type="button" className="round small" onClick={onClose} aria-label="Fermer la carte des clés"><Icon name="close" size={16} /></button></header>
-        <p className="hint">Les vidéos passent par LiveKit. Crée un compte gratuit sur livekit.io, ouvre « API Keys » dans ton projet, et copie ces trois valeurs. Regarder un ami n’en demande aucune.</p>
-        {field('url', 'Adresse du projet (wss://…)', 'text')}{field('key', 'API Key', 'text')}{field('secret', 'API Secret', 'password')}
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="go" disabled={busy || !v.url || !v.key || !v.secret}>{busy ? 'Vérification…' : 'Enregistrer'}</button>
-        <p className="hint">Elles restent chiffrées sur ce PC.</p>
-      </form>
-    </div>
   );
 }
