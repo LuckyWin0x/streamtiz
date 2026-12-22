@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Streamtiz-Setup.exe"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger_pour_Windows-8390ff?style=for-the-badge" alt="Télécharger pour Windows" height="42"></a>
+  <a href="https://github.com/LuckyWin0x/streamtiz/releases/latest/download/Streamtiz-Setup.exe"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger_pour_Windows-8390ff?style=for-the-badge" alt="Télécharger pour Windows" height="42"></a>
 </p>
 <p align="center">
   Gratuit, 166 Mo, Windows 10 ou 11<br>
-  <a href="https://luckywin0x.github.io/stream-entre-amis/">Voir le site</a> et <a href="https://github.com/LuckyWin0x/stream-entre-amis/releases">les nouveautés</a>
+  <a href="https://luckywin0x.github.io/streamtiz/">Voir le site</a> et <a href="https://github.com/LuckyWin0x/streamtiz/releases">les nouveautés</a>
 </p>
 
 Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous plaît pas ? Restez en vocal, et laissez cette appli s’occuper de l’image. Tu passes en direct, tes amis reçoivent une invitation, et tu retournes jouer.
@@ -39,7 +39,7 @@ Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous pla�
 
 ## Installer
 
-1. [Télécharge le setup](https://github.com/LuckyWin0x/stream-entre-amis/releases/latest/download/Streamtiz-Setup.exe) et ouvre-le. L’appli se lance toute seule à la fin.
+1. [Télécharge le setup](https://github.com/LuckyWin0x/streamtiz/releases/latest/download/Streamtiz-Setup.exe) et ouvre-le. L’appli se lance toute seule à la fin.
 2. Choisis un pseudo, copie ton code ami et envoie-le à tes potes.
 3. **Pour regarder**, c’est tout. **Pour diffuser**, crée un compte gratuit sur [LiveKit Cloud](https://cloud.livekit.io), puis colle tes clés dans l’appli. C’est à faire une seule fois.
 
