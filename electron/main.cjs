@@ -180,6 +180,11 @@ app.whenReady().then(() => {
   ipcMain.on('popup:reply', (_e, ref, what) => { if (['big', 'mini', 'no', 'hour'].includes(what)) popups.reply(ref, what); });
   ipcMain.on('viewer:mini', (e, mini) => popups.resize(BrowserWindow.fromWebContents(e.sender), !!mini));
 
+  // YouTube demande à chaque logiciel de s'annoncer (sinon : erreur 153). On donne l'adresse du projet.
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*'] }, (d, cb) => {
+    cb({ requestHeaders: { ...d.requestHeaders, Referer: 'https://luckywin0x.github.io/' } });
+  });
+
   // Quand l'interface appelle getDisplayMedia(), on répond avec la source choisie
   // (le son passe par le programme natif : celui de Chromium ne démarre pas sur certains PC).
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {

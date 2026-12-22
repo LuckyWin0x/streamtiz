@@ -1,5 +1,6 @@
 // Toute la partie "réseau" : diffuser son écran, ou regarder celui d'un ami.
 import { Room, RoomEvent, Track, AudioPresets, VideoQuality } from 'livekit-client';
+import { onFilm } from './party.jsx';
 import { capturePcAudio } from './pcaudio.js';
 
 // Le serveur demande le profil H.264 42e01f ("Constrained Baseline"), que Chromium encode avec le processeur.
@@ -44,9 +45,9 @@ export async function bestQuality() {
 }
 
 /** Capture une source. Un jeu qui charge peut bloquer la carte graphique : on réessaie, puis on capture directement, sans conversion HDR. */
-async function grab(sourceId, q) {
+async function grab(sourceId, q, plans = ['natif', 'natif', 'direct']) {
   const constraints = { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } };
-  for (const plan of ['natif', 'natif', 'direct']) {
+  for (const plan of plans) {
     const direct = plan === 'direct';
     const { hdr } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps }, direct);
     const media = await firstImage(constraints);
@@ -108,8 +109,8 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
     if (switching) return;
     switching = true;
     const old = { id: session.sourceId, q, name: session.quality };
-    const take = async (src, k) => {
-      const next = await grab(src, QUALITIES[k]);
+    const take = async (src, k, plans) => {
+      const next = await grab(src, QUALITIES[k], plans);
       if (stopped) { next.media.getTracks().forEach(t => t.stop()); window.api.releaseCapture(); throw new Error('Le live est arrêté.'); }
       guard(next.media); media = next.media;
       Object.assign(session, { media, hdr: next.hdr, direct: next.direct, sourceId: src, quality: k });
@@ -118,7 +119,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
       await hide(paused ? 'Petite pause' : 'Un instant…');
       media.getTracks().forEach(t => t.stop());
       let failed = null;
-      try { await take(id, name); } catch (e) { if (stopped) throw e; failed = e; await take(old.id, old.name); } // échec : on revient à la source d'avant
+      try { await take(id, name); } catch (e) { if (stopped) throw e; failed = e; await take(old.id, old.name, ['natif', 'direct']); } // échec : on revient à la source d'avant
       const now = QUALITIES[session.quality];
       const rtp = sender().sender, p = rtp.getParameters();
       for (const e of p.encodings) { if (e.maxBitrate) e.maxBitrate = Math.round(e.maxBitrate * now.bitrate / q.bitrate); e.maxFramerate = now.fps; }
@@ -126,6 +127,10 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
       q = now;
       if (!paused) await show(media);
       if (failed) throw failed;
+    } catch (e) {
+      // Rien à montrer, même pas la source d'avant : pause affichée des deux côtés, et on propose de choisir autre chose
+      if (!stopped && media.getVideoTracks()[0].readyState === 'ended') { await pause(true); onLost?.(); }
+      throw e;
     } finally { switching = false; }
   };
   const session = { sourceId, quality };
@@ -200,7 +205,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
 }
 
 /** Rejoint le stream d'un ami à partir de son code d'invitation. */
-export async function watchStream(code, { videoEl, audioEl, onEnded }) {
+export async function watchStream(code, { videoEl, audioEl, onEnded, onFilm: film }) {
   let data;
   try {
     const b64 = code.trim().replace(/-/g, '+').replace(/_/g, '/');
@@ -216,6 +221,7 @@ export async function watchStream(code, { videoEl, audioEl, onEnded }) {
     track.attach(track.kind === Track.Kind.Video ? videoEl : audioEl);
   });
   room.on(RoomEvent.TrackUnsubscribed, track => track.detach());
+  if (film) onFilm(room, film); // vidéo YouTube à plusieurs
   room.on(RoomEvent.Disconnected, onEnded);
   // Le streamer est parti : on lui laisse 4 s pour revenir (petite coupure), puis c'est fini
   room.on(RoomEvent.ParticipantDisconnected, p => {

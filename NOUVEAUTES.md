@@ -2,6 +2,21 @@
 
 Ce fichier remplit la page « Releases » de GitHub. Une section `## x.y.z` par version.
 
+## 1.2.0
+### Nouveau
+- **YouTube à plusieurs.** Clique sur la petite télé à gauche, colle le lien d’une vidéo et invite tes amis. Lecture, pause, avance, changement de vidéo : ce que fait l’hôte se passe chez tout le monde.
+
+### Corrigé
+- Si un changement de fenêtre échoue, l’appli se met en pause et te propose tout de suite de choisir autre chose.
+
+### Bon à savoir
+- Pendant un jeu très lourd, un changement de fenêtre peut parfois échouer : reviens sur Streamtiz, puis réessaie.
+- Chacun lit la vidéo chez soi, en pleine qualité, avec son propre volume.
+- Tes amis peuvent venir depuis leur navigateur. S’ils utilisent l’appli, il leur faut aussi la version 1.2.0.
+- Certaines vidéos refusent d’être lues hors de YouTube : l’appli te prévient, choisis-en une autre.
+- YouTube peut montrer une publicité à l’un de vous. Il rattrape les autres juste après.
+- Netflix et les services du même genre ne marchent pas : leurs vidéos sont protégées.
+
 ## 1.1.0
 **Le logiciel s’appelle maintenant Streamtiz.**
 

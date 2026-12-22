@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { QUALITIES, bestQuality, startStream, watchStream } from './stream.js';
+import { FollowTube, Tube, hostParty, parseVideo } from './party.jsx';
 import { Guide, Intro } from './welcome.jsx';
 import { Hub, KeysCard } from './hub.jsx';
 import { Avatar, Icon, Logo, TitleBar, ToastProvider, avatarColor, chime, displayName, useAmbient, useElapsed, useToast } from './ui.jsx';
@@ -64,11 +65,12 @@ function useStreamer() {
     window.api.shareStop();
   };
 
-  const start = async (sourceId, quality) => {
+  const start = (sourceId, quality) => open(cb => startStream({ sourceId, quality, ...cb }));
+  const startParty = film => open(async cb => Object.assign(await hostParty(cb), { film }));
+  const open = async make => {
     setBusy(true); setError('');
     try {
-      const session = await startStream({
-        sourceId, quality,
+      const session = await make({
         onViewers: (all, ev) => {
           // La fenêtre "Voir comme un ami" n'est pas un vrai spectateur : on la masque.
           const isPreview = id => String(id).startsWith('__apercu');
@@ -81,10 +83,10 @@ function useStreamer() {
         },
         onEnded: () => { if (liveRef.current) { stop(); toast('Stream arrêté'); } },
         onView: setView,
-        onLost: () => { setPaused(true); setLost(true); toast('La fenêtre partagée s’est fermée. Tes amis voient un écran de pause', 'warn'); },
+        onLost: () => { setPaused(true); setLost(true); toast('Plus rien à montrer. Tes amis voient un écran de pause', 'warn'); },
       });
       session.startedAt = Date.now();
-      setView(session.media);
+      setView(session.media || null);
       liveRef.current = session;
       setLive(session);
       // Le lien du groupe se prépare en arrière-plan, puis il est copié tout seul
@@ -133,7 +135,7 @@ function useStreamer() {
   };
   const forget = who => setFriends(list => list.filter(f => f !== who));
 
-  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, stop, invite, toggleMute, forget, view, paused, changing, lost, togglePause, change };
+  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, startParty, stop, invite, toggleMute, forget, view, paused, changing, lost, togglePause, change };
 }
 
 /* ================= La fenêtre : colonne à gauche, scène à droite ================= */
@@ -224,6 +226,7 @@ function MainRoom() {
   const toggleSounds = () => { save('sounds', !sounds); setSounds(!sounds); if (!sounds) chime('join'); };
   const closeGuide = () => { setGuide(false); save('guideDone', true); };
   const s = useStreamer();
+  const tab = s.live?.party && mode === 'stream' ? 'party' : mode; // une session vidéo remplace l'écran « Diffuser »
   const toast = useToast();
   useEffect(() => { window.api?.config().then(setConfig); }, []);
   // Dès que le live démarre, l'étape suivante est évidente : inviter quelqu'un
@@ -254,11 +257,11 @@ function MainRoom() {
       <TitleBar><Logo size={20} />Streamtiz<UpdateButton /></TitleBar>
 
       <nav className="rail" aria-label="Navigation">
-        {[['hub', 'home', 'Accueil'], ['stream', 'monitor', 'Diffuser'], ['watch', 'play', 'Regarder un ami']].filter(([k]) => canStream || k !== 'stream').map(([k, icon, label]) => (
-          <button key={k} className={'nav' + (mode === k ? ' on' : '')} aria-current={mode === k ? 'page' : undefined} aria-label={label} data-tip={label} onClick={() => { setJoinCode(null); setMode(k); }}>
-            {mode === k && <motion.span layoutId="nav-bg" className="nav-bg" transition={spring} />}
+        {[['hub', 'home', 'Accueil'], ['stream', 'monitor', 'Diffuser'], ['party', 'tv', 'YouTube à plusieurs'], ['watch', 'play', 'Regarder un ami']].filter(([k]) => canStream || (k !== 'stream' && k !== 'party')).map(([k, icon, label]) => (
+          <button key={k} className={'nav' + (tab === k ? ' on' : '')} aria-current={tab === k ? 'page' : undefined} aria-label={label} data-tip={label} onClick={() => { setJoinCode(null); setMode(k); }}>
+            {tab === k && <motion.span layoutId="nav-bg" className="nav-bg" transition={spring} />}
             <Icon name={icon} size={21} />
-            {k === 'stream' && s.live && <i className="live-dot" />}
+            {s.live && k === (s.live.party ? 'party' : 'stream') && <i className="live-dot" />}
           </button>
         ))}
         <span className="sep" />
@@ -280,14 +283,15 @@ function MainRoom() {
         {canStream && <button className="nav help" onClick={() => { setMode('stream'); setGuide(true); }} aria-label="Comment ça marche ?" data-tip="Comment ça marche ?">?</button>}
       </nav>
 
-      {mode === 'hub' && <Hub s={s} people={people} mates={mates} here={here} last={s.last} canStream={canStream} quality={(QUALITIES[load('quality')] || QUALITIES['1080p60']).label}
+      {(tab === 'party' || s.live?.party) && <PartyMode s={s} hidden={tab !== 'party'} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} inviting={inviting} setInviting={setInviting} onLive={() => setMode('stream')} />}
+      {tab === 'hub' && <Hub s={s} people={people} mates={mates} here={here} last={s.last} canStream={canStream} quality={(QUALITIES[load('quality')] || QUALITIES['1080p60']).label}
         onGo={async id => { await s.start(id, QUALITIES[load('quality')] ? load('quality') : '1080p60'); setMode('stream'); }}
-        onPick={() => setMode('stream')} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setKeysOpen(true)}
+        onPick={() => setMode('stream')} onParty={() => setMode('party')} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setKeysOpen(true)}
         onJoin={c => { setJoinCode(c); setMode('watch'); }} />}
-      {mode === 'stream'
+      {tab === 'stream'
         ? <StreamMode s={s} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} config={config} inviting={inviting} setInviting={setInviting}
             guide={guide && !intro && <Guide key="guide" group={!!s.groupLink} preparing={s.preparing} sent={s.sent} step={!s.live ? 0 : s.viewers.length ? 3 : s.invites.length ? 2 : 1} onClose={closeGuide} />} />
-        : mode === 'watch' && <WatchMode autoCode={joinCode} />}
+        : tab === 'watch' && <WatchMode autoCode={joinCode} />}
       {keysOpen && <KeysCard onClose={() => setKeysOpen(false)} onDone={() => { setKeysOpen(false); setCanStream(true); window.api.config().then(setConfig); toast('Tu peux diffuser', 'ok'); }} />}
       <AnimatePresence>{friendsOpen && people && <FriendsCard people={people} setPeople={setPeople} canStream={canStream} onClose={() => setFriendsOpen(false)} />}</AnimatePresence>
       <AnimatePresence>{discordOpen && <DiscordCard discord={discord} onChange={setDiscord} onClose={() => setDiscordOpen(false)} />}</AnimatePresence>
@@ -540,6 +544,75 @@ function StreamMode({ s, mates, inviteMate, config, guide, inviting, setInviting
   );
 }
 
+/* Regarder une vidéo YouTube à plusieurs : l'hôte se sert du lecteur, les amis suivent */
+function PartyMode({ s, hidden, mates, inviteMate, inviting, setInviting, onLive }) {
+  const toast = useToast();
+  const [link, setLink] = useState('');
+  const [bad, setBad] = useState('');
+  const [state, setState] = useState(-1);
+  const tube = useRef();
+  const stage = useRef();
+  const on = useRef(true);
+  const elapsed = useElapsed(s.live?.startedAt);
+  const live = s.live?.party ? s.live : null;
+  useEffect(() => {
+    if (!live) return;
+    on.current = true;
+    live.follow(() => { const n = tube.current?.now(); return n?.id && { id: n.id, t: n.t, on: on.current }; });
+  }, [live]);
+  const changed = st => {
+    setState(st);
+    if (st !== 3 && st !== -1) on.current = st === 1; // pendant un chargement, rien ne change pour les amis
+    live?.tell();
+  };
+  const submit = e => {
+    e.preventDefault();
+    const film = parseVideo(link);
+    if (!film) return setBad('Ce n’est pas un lien de vidéo YouTube. Copie l’adresse de la vidéo, puis colle-la ici.');
+    setBad(''); setLink('');
+    if (live) tube.current.do('loadVideoById', film.id, film.t); else s.startParty(film);
+  };
+  const failed = code => toast(code === 100 ? 'Cette vidéo n’existe plus, ou elle est privée' : 'YouTube interdit de lire cette vidéo ailleurs que sur son site. Choisis-en une autre', 'warn');
+  const field = <input value={link} onChange={e => { setLink(e.target.value); setBad(''); }} placeholder={live ? 'Changer de vidéo' : 'Lien YouTube'} aria-label="Lien YouTube" autoComplete="off" />;
+
+  return (
+    <main ref={stage} className={'stage' + (live ? ' cinema' : '')} style={hidden ? { display: 'none' } : undefined}>
+      <Glow />
+      {live && <Tube ref={tube} id={live.film.id} t={live.film.t} controls onChange={changed} onError={failed} />}
+      {!live ? (
+        <motion.form className="card join" onSubmit={submit} {...rise}>
+          <h1>YouTube à plusieurs</h1>
+          {s.live ? <><p className="hint">Tu es déjà en direct. Arrête ton live pour lancer une vidéo ensemble.</p><button type="button" className="go" onClick={onLive}>Revenir au live</button></> : <>
+            <p className="hint">Colle le lien d’une vidéo. Tu gères la lecture, tes amis suivent au même moment.</p>
+            <div className="field">{field}</div>
+            <button className="go" disabled={!link.trim() || s.busy}>{s.busy && <span className="spinner" />}{s.busy ? 'Connexion…' : 'Lancer la session'}</button>
+            {(bad || s.error) && <p className="error">{bad || s.error}</p>}
+          </>}
+        </motion.form>
+      ) : (
+        <>
+          <div className="top">
+            <span className="chip red"><i className="live-dot" />Ensemble</span>
+            <span className="chip stats">{s.viewers.length ? `${s.viewers.length} ${s.viewers.length > 1 ? 'amis regardent' : 'ami regarde'} avec toi` : 'En attente d’un ami'}</span>
+          </div>
+          <div className="dock">
+            <AnimatePresence>{inviting && <InviteCard s={s} mates={mates} inviteMate={inviteMate} onClose={() => setInviting(false)} />}</AnimatePresence>
+            {bad && <p className="chip rest" role="alert">{bad}</p>}
+            <div className="bar">
+              <span className="time">{elapsed}</span>
+              <button className="round" onClick={() => tube.current.do(state === 1 ? 'pauseVideo' : 'playVideo')} aria-label={state === 1 ? 'Pause pour tout le monde' : 'Lecture pour tout le monde'} data-tip={state === 1 ? 'Pause pour tout le monde' : 'Lecture pour tout le monde'}><Icon name={state === 1 ? 'pause' : 'play'} size={20} /></button>
+              <form className="field" onSubmit={submit}>{field}<button className="soft" disabled={!link.trim()}>Lire</button></form>
+              <button className={'round' + (inviting ? ' on' : '')} onClick={() => setInviting(v => !v)} aria-expanded={inviting} aria-label="Inviter un ami" data-tip="Inviter un ami"><Icon name="addUser" size={20} /></button>
+              <button className="round" onClick={() => stage.current.requestFullscreen()} aria-label="Plein écran" data-tip="Plein écran (Échap pour sortir)"><Icon name="expand" size={20} /></button>
+              <button className="stop" onClick={s.stop}>Arrêter</button>
+            </div>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
 /* Changer de fenêtre ou de qualité sans couper le live. Un clic suffit. */
 function SwitchCard({ s, onClose, onQuality }) {
   const [list, setList] = useState(null);
@@ -632,6 +705,7 @@ function InviteCard({ s, mates, inviteMate, onClose }) {
 export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
   const toast = useToast();
   const [code, setCode] = useState(() => autoCode || (getCode ? load('pseudo', '') : ''));
+  const [film, setFilm] = useState(null); // vidéo YouTube de l'hôte
   const [recv, setRecv] = useState(null); // ce qui arrive vraiment : résolution et images/s
   const [state, setState] = useState('idle'); // idle | joining | live | ended
   const [error, setError] = useState('');
@@ -670,7 +744,7 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
     if (getCode) save('pseudo', code);
     try {
       session.current = await watchStream(forced || (getCode ? await getCode(code) : code), {
-        videoEl: videoRef.current, audioEl: audioRef.current,
+        videoEl: videoRef.current, audioEl: audioRef.current, onFilm: setFilm,
         onEnded: () => setState(st => (st === 'live' ? 'ended' : st)),
       });
       setState('live');
@@ -683,15 +757,17 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
   // Petite fenêtre : quand le stream s'arrête, elle s'en va toute seule
   useEffect(() => { if (state === 'live') session.current?.quality(!!mini); }, [mini, state]);
   useEffect(() => { if (mini && state === 'ended') { const t = setTimeout(onLeave, 4000); return () => clearTimeout(t); } }, [mini, state]);
+  useEffect(() => { if (state !== 'live') setFilm(null); }, [state]);
   const leave = () => { if (onLeave) return onLeave(); session.current?.stop(); session.current = null; setState('idle'); };
   const paste = async () => { try { setCode((await navigator.clipboard.readText()).trim()); } catch { /* collage manuel */ } };
 
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : screenRef.current?.requestFullscreen?.());
 
   return (
-    <main className={'stage' + (state === 'live' ? ' playing' : '')} ref={screenRef} onDoubleClick={() => state === 'live' && (mini ? grow() : full())}>
+    <main className={'stage' + (state === 'live' ? ' playing' : '') + (film ? ' cinema' : '')} ref={screenRef} onDoubleClick={() => state === 'live' && (mini ? grow() : full())}>
       <Glow />
       <div className="picture"><video ref={videoRef} autoPlay playsInline /></div>
+      {film && <FollowTube film={film} volume={volume} muted={muted} />}
       <audio ref={audioRef} autoPlay />
 
       <AnimatePresence>
@@ -725,8 +801,9 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
       {!mini && state === 'live' && (
         <>
           <div className="top">
-            <span className="chip red"><i className="live-dot" />En direct</span>
-            {recv && <span className="chip stats recv good"><Icon name="signal" size={14} />Reçu : {recv.w}×{recv.h}, {recv.fps} i/s</span>}
+            <span className="chip red"><i className="live-dot" />{film ? 'Ensemble' : 'En direct'}</span>
+            {film && !film.on && <span className="chip stats">En pause par ton ami</span>}
+            {recv && !film && <span className="chip stats recv good"><Icon name="signal" size={14} />Reçu : {recv.w}×{recv.h}, {recv.fps} i/s</span>}
           </div>
           <div className="dock auto">
             <div className="bar">

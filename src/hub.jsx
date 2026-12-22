@@ -10,7 +10,7 @@ const day = at => {
 };
 const lasted = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'moins d’une minute' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
 
-export function Hub({ s, people, mates, here, last, canStream, quality, onGo, onPick, onLive, onFriends, onInvite, onJoin, onKeys }) {
+export function Hub({ s, people, mates, here, last, canStream, quality, onGo, onPick, onParty, onLive, onFriends, onInvite, onJoin, onKeys }) {
   const [screen, setScreen] = useState(null);
   const [code, setCode] = useState('');
   const img = useRef();
@@ -35,13 +35,13 @@ export function Hub({ s, people, mates, here, last, canStream, quality, onGo, on
         <div className="hero-in">
           {s.live ? (
             <>
-              <h2>Tu es en direct</h2><p>{elapsed}, {here.length ? `${here.length} ${here.length > 1 ? 'amis regardent' : 'ami regarde'}` : 'personne ne regarde encore'}</p>
-              <div className="hero-do"><button className="go big" onClick={onLive}>Revenir au live</button><button className="stop" onClick={s.stop}>Arrêter</button></div>
+              <h2>{s.live.party ? 'Vous regardez ensemble' : 'Tu es en direct'}</h2><p>{elapsed}, {here.length ? `${here.length} ${here.length > 1 ? 'amis regardent' : 'ami regarde'}` : 'personne ne regarde encore'}</p>
+              <div className="hero-do"><button className="go big" onClick={onLive}>{s.live.party ? 'Revenir à la vidéo' : 'Revenir au live'}</button><button className="stop" onClick={s.stop}>Arrêter</button></div>
             </>
           ) : canStream ? (
             <>
               <h2>Montre ton écran</h2><p>{screen ? `${screen.name}, ${quality}` : 'Un instant…'}</p>
-              <div className="hero-do"><button className="go big" disabled={!screen || s.busy} onClick={() => onGo(screen.id)}>{s.busy && <span className="spinner" />}{s.busy ? 'Connexion…' : 'Passer en direct'}</button><button className="soft" onClick={onPick}>Choisir autre chose</button></div>
+              <div className="hero-do"><button className="go big" disabled={!screen || s.busy} onClick={() => onGo(screen.id)}>{s.busy && <span className="spinner" />}{s.busy ? 'Connexion…' : 'Passer en direct'}</button><button className="soft" onClick={onPick}>Choisir autre chose</button><button className="soft" onClick={onParty}>YouTube à plusieurs</button></div>
               {s.error && <p className="error">{s.error}</p>}
             </>
           ) : (

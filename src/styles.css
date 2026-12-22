@@ -230,3 +230,8 @@ body:has(.veil) .toasts { bottom: auto; top: 50px; }
 .swapper .frame { width: auto; height: 90px; } .swapper .frame:disabled { cursor: default; } .swapper[aria-busy=true] .frame { opacity: .5; }
 .swapper .seg { background: #ffffff12; } .swapper .quality { margin: 0; justify-content: space-between; } .swapper .quality button { flex: 1; } .swapper .seg + .round.small { background: #ffffff12; }
 .chip.rest { background: #fff; color: #15161b; }
+
+/* ---------- YouTube à plusieurs : rien ne recouvre le lecteur ---------- */
+.tube { position: absolute; z-index: 1; left: 20px; right: 20px; top: 62px; bottom: 98px; width: calc(100% - 40px); height: calc(100% - 160px); border: 0; border-radius: 18px; background: #000; }
+.cinema .dock { bottom: 16px; } .cinema .dock.auto { opacity: 1 !important; transform: none !important; } .cinema:fullscreen .tube { inset: 0; width: 100%; height: 100%; border-radius: 0; } .cinema:fullscreen .dock { display: none; } .mini .tube { inset: 0; width: 100%; height: 100%; border-radius: 0; } .cinema:fullscreen .top { display: none; }
+.bar .field { width: 250px; } .bar .field input { height: 46px; }
