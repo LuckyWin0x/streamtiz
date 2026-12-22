@@ -14,6 +14,7 @@ const friends = require('./friends.cjs');
 const popups = require('./popups.cjs');
 const update = require('./update.cjs');
 const marks = require('./marks.cjs');
+const web = require('./web.cjs');
 
 const DEV = process.argv.includes('--dev');
 
@@ -122,6 +123,8 @@ function endLive() {
 function openMain() {
   if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.show(); mainWin.focus(); return; }
   mainWin = createWindow();
+  mainWin.on('close', () => web.close());
+  mainWin.webContents.on('did-start-navigation', e => { if (e.isMainFrame && !e.isSameDocument) web.close(); }); // page rechargée
   mainWin.on('closed', () => {
     mainWin = null;
     // Fermer arrête toujours le live et l'aperçu. Avec des amis, l'appli reste près de l'horloge pour leurs invitations.
@@ -170,6 +173,14 @@ app.whenReady().then(() => {
   ipcMain.handle('config:keys', tried(saveKeys));
   ipcMain.handle('update:get', () => ({ ...update.state(), current: app.getVersion() }));
   ipcMain.handle('update:look', () => update.look());
+
+  // Navigateur pour choisir une vidéo : seule la fenêtre principale peut le commander
+  const main = f => (e, ...a) => { if (mainWin && e.sender === mainWin.webContents) f(...a); };
+  ipcMain.on('web:open', main((b, url) => web.open(mainWin, b, url)));
+  ipcMain.on('web:move', main(web.move));
+  ipcMain.on('web:show', main(web.show));
+  ipcMain.on('web:go', main(web.go));
+  ipcMain.on('web:close', main(web.close));
 
   marks.init(createWindow);
   ipcMain.on('marks:on', (_e, on) => marks.enable(!!on));

@@ -1,4 +1,4 @@
-// Regarder une vidéo YouTube à plusieurs : chacun la lit chez soi, en pleine qualité.
+// Regarder une vidéo à plusieurs (YouTube, ou un fichier vidéo trouvé sur un site) : chacun la lit chez soi, en pleine qualité.
 // Seules la position et l'état (lecture ou pause) de l'hôte voyagent, donc presque rien à envoyer.
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
@@ -6,6 +6,7 @@ import { Room, RoomEvent } from 'livekit-client';
 const YT = 'https://www.youtube-nocookie.com';
 const TOPIC = 'film';
 const isId = id => /^[\w-]{11}$/.test(id);
+const isFile = id => typeof id === 'string' && id.length <= 2000 && /^https:\/\/[^\s/]+\//.test(id); // l'adresse d'un fichier vidéo
 
 /** Lit un lien YouTube : { id, t } ou null. */
 export function parseVideo(text) {
@@ -53,6 +54,41 @@ export const Tube = forwardRef(function Tube({ id, t = 0, controls, onChange, on
   return <iframe className="tube" ref={frame} src={src} title="Vidéo YouTube" allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => send({ event: 'listening', id: 1, channel: 'widget' })} />;
 });
 
+/** Un fichier vidéo trouvé sur un site : mêmes commandes que le lecteur YouTube. */
+const Clip = forwardRef(function Clip({ id, t = 0, controls, onChange, onError }, ref) {
+  const v = useRef();
+  const st = useRef(-1);
+  const say = n => { if (st.current !== n) { st.current = n; onChange?.(n); } };
+  useImperativeHandle(ref, () => ({
+    do: (f, a) => {
+      const e = v.current; if (!e) return;
+      if (f === 'playVideo') e.play().catch(() => {});
+      if (f === 'pauseVideo') e.pause();
+      if (f === 'seekTo') e.currentTime = a;
+      if (f === 'setVolume') e.volume = a / 100;
+      if (f === 'mute') e.muted = true;
+      if (f === 'unMute') e.muted = false;
+    },
+    now: () => ({ id, t: v.current?.currentTime || 0, state: v.current?.readyState ? st.current : undefined, volume: (v.current?.volume ?? 1) * 100, muted: v.current?.muted }),
+  }), [id]);
+  return <video className="tube" ref={v} src={id} autoPlay playsInline controls={controls} controlsList="nodownload nofullscreen" disablePictureInPicture
+    onLoadedMetadata={e => { if (t) e.target.currentTime = t; }} onPlaying={() => say(1)} onPause={() => say(2)} onEnded={() => say(0)} onWaiting={() => say(3)} onError={() => onError?.('file')} />;
+});
+
+/** Le bon lecteur selon la vidéo. Passer de YouTube à un fichier (ou l'inverse) change de lecteur. */
+export const Player = forwardRef(function Player({ id, t, ...rest }, ref) {
+  const [cur, setCur] = useState({ id, t });
+  const inner = useRef(), shown = useRef(cur); shown.current = cur;
+  useImperativeHandle(ref, () => ({
+    do: (f, a, b) => {
+      if (f !== 'loadVideoById') return inner.current?.do(f, a, b);
+      if (isId(a) && isId(shown.current.id)) inner.current?.do(f, a, b); else setCur({ id: a, t: b });
+    },
+    now: () => inner.current?.now(),
+  }), []);
+  return isId(cur.id) ? <Tube key="yt" ref={inner} id={cur.id} t={cur.t} {...rest} /> : <Clip key={cur.id} ref={inner} id={cur.id} t={cur.t} {...rest} />;
+});
+
 /** Ouvre le salon de l'hôte. Même forme qu'un live, pour réutiliser les invitations. */
 export async function hostParty({ onViewers, onEnded }) {
   const { url, token, room: roomName } = await window.api.createRoom();
@@ -75,12 +111,12 @@ export async function hostParty({ onViewers, onEnded }) {
 export function onFilm(room, cb) {
   room.on(RoomEvent.DataReceived, (data, from, _kind, topic) => {
     if (topic !== TOPIC || from?.identity !== 'hote') return;
-    try { const f = JSON.parse(new TextDecoder().decode(data)); if (isId(f.id) && Number.isFinite(f.t)) cb({ id: f.id, t: Math.max(0, f.t), on: !!f.on, at: performance.now() }); } catch { /* message illisible */ }
+    try { const f = JSON.parse(new TextDecoder().decode(data)); if ((isId(f.id) || isFile(f.id)) && Number.isFinite(f.t)) cb({ id: f.id, t: Math.max(0, f.t), on: !!f.on, at: performance.now() }); } catch { /* message illisible */ }
   });
 }
 
 /** Le lecteur d'un ami : il rattrape l'hôte tout seul. film = dernier état reçu. */
-export function FollowTube({ film, volume, muted }) {
+export function FollowTube({ film, volume, muted, onError }) {
   const tube = useRef();
   const want = useRef(); want.current = { film, volume, muted };
   useEffect(() => {
@@ -100,5 +136,5 @@ export function FollowTube({ film, volume, muted }) {
     const timer = setInterval(tick, 500);
     return () => clearInterval(timer);
   }, []);
-  return <Tube ref={tube} id={film.id} t={film.t} />;
+  return <Player ref={tube} id={film.id} t={film.t} onError={onError} />;
 }

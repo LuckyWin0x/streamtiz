@@ -266,3 +266,12 @@ html.clear, html.clear body { background: transparent; }
 .pip-btn.tl { left: 11px; top: 11px; } .pip-btn.tr { right: 11px; top: 11px; } .pip-btn.mid { inset: 0; margin: auto; width: 54px; height: 54px; }
 .sizer { position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 18px; height: 60%; cursor: ew-resize; } .sizer::after { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; margin: auto; width: 4px; height: 34px; border-radius: 2px; background: #ffffffa6; }
 .sizer.r { left: auto; right: 0; } .sizer.r::after { left: auto; right: 7px; }
+
+/* ---------- Choisir une vidéo ---------- */
+.browse { position: absolute; z-index: 6; inset: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; padding: 14px; background: var(--bg); } .browse header { display: flex; align-items: center; gap: 8px; }
+.browse header .field { flex: 1; } .browse input, .browse .soft { height: 42px; } .browse .round.small { width: 42px; height: 42px; background: #ffffff14; flex: none; } .browse .round:disabled { opacity: .35; }
+.browse .web { height: auto; padding: 0; border-radius: 18px; background: #0f0f0f; }
+.found { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; padding: 0 6px 0 14px; border-radius: 14px; background: #ffffff12; font-size: 14.5px; } .found span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .found .go { height: 34px; padding: 0 16px; font-size: 14px; flex: none; } .found.quiet { min-height: 24px; background: none; color: var(--soft); align-self: auto; padding: 0 6px; }
+video.tube { object-fit: contain; }
+/* La page web se dessine par-dessus l'appli : les messages passent en haut, les bulles d'aide de la colonne s'effacent */
+body:has(.browse) .toasts { bottom: auto; top: 46px; } body:has(.browse) .rail [data-tip]::after { display: none; }

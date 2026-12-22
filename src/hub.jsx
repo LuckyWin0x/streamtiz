@@ -1,7 +1,6 @@
 // Le hub d'accueil : lancer un live en un clic, voir ses amis, rejoindre avec un code.
 import { useEffect, useRef, useState } from 'react';
 import { Avatar, Icon, displayName, useAmbient, useElapsed } from './ui.jsx';
-import { parseVideo } from './party.jsx';
 
 const hour = new Date().getHours();
 const hello = hour >= 18 || hour < 5 ? 'Bonsoir' : 'Bonjour';
@@ -15,8 +14,7 @@ export function Hub({ s, people, mates, here, last, canStream, quality, onGo, on
   const [screen, setScreen] = useState(null);
   const [code, setCode] = useState('');
   const [link, setLink] = useState('');
-  const [bad, setBad] = useState(false);
-  const film = e => { e.preventDefault(); if (!canStream) return onKeys(); const v = parseVideo(link); if (v) onFilm(v); else setBad(true); };
+  const film = e => { e.preventDefault(); if (canStream) onFilm(link.trim()); else onKeys(); };
   const img = useRef();
   const video = useRef();
   const elapsed = useElapsed(s.live?.startedAt);
@@ -65,8 +63,8 @@ export function Hub({ s, people, mates, here, last, canStream, quality, onGo, on
       <form className="act cine" onSubmit={film}>
         <div className="art" aria-hidden="true"><i className="screen"><Icon name="play" size={30} /></i><Avatar id="Alex" size={34} /><Avatar id="Sam" size={34} /></div>
         <h2>Regarder ensemble</h2>
-        <p>{bad ? 'Ce n’est pas un lien de vidéo YouTube.' : 'Une vidéo YouTube, au même moment chez tout le monde.'}</p>
-        <div className="field"><input value={link} onChange={e => { setLink(e.target.value); setBad(false); }} placeholder="Lien YouTube" aria-label="Lien YouTube" autoComplete="off" disabled={!!s.live} /><button className="go" disabled={!!s.live || s.busy || (canStream && !link.trim())}>Lancer</button></div>
+        <p>Choisis une vidéo : elle se lance au même moment chez tout le monde.</p>
+        <div className="field"><input value={link} onChange={e => setLink(e.target.value)} placeholder="Chercher sur YouTube" aria-label="Chercher sur YouTube" autoComplete="off" disabled={!!s.live} /><button className="go" disabled={!!s.live || s.busy}>{link.trim() ? 'Chercher' : 'Choisir'}</button></div>
       </form>
 
       <section className="act dev">

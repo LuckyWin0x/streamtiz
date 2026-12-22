@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { QUALITIES, bestQuality, startStream, watchStream } from './stream.js';
-import { FollowTube, Tube, hostParty, parseVideo } from './party.jsx';
+import { FollowTube, Player, hostParty } from './party.jsx';
+import { Browse } from './browse.jsx';
 import { IdeaForm, clean, IdeasCard, MarkWindow, Marks, frameOf, useMarks } from './coder.jsx';
 import { Guide, Intro } from './welcome.jsx';
 import { Hub, KeysCard } from './hub.jsx';
@@ -117,6 +118,7 @@ function useStreamer() {
     }
   };
 
+  const clearError = () => setError('');
   const invite = async pseudo => {
     const inv = await window.api.createInvite(live.roomName, pseudo);
     const who = displayName(inv.name);
@@ -148,7 +150,7 @@ function useStreamer() {
   const refuseIdea = i => { live.desk.answer(i, false); setIdeas(l => l.filter(x => x !== i)); };
   const forget = who => setFriends(list => list.filter(f => f !== who));
 
-  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, startParty, stop, invite, toggleMute, forget, view, paused, changing, lost, togglePause, change, ideas, marks, aim, setAim, takeIdea, refuseIdea };
+  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, startParty, clearError, stop, invite, toggleMute, forget, view, paused, changing, lost, togglePause, change, ideas, marks, aim, setAim, takeIdea, refuseIdea };
 }
 
 /* ================= La fenêtre : colonne à gauche, scène à droite ================= */
@@ -233,6 +235,7 @@ function MainRoom() {
   const [canStream, setCanStream] = useState(window.api?.canStream ?? true); // faux tant qu'il n'y a pas de clés LiveKit
   const [mode, setMode] = useState('hub');
   const [joinCode, setJoinCode] = useState(null);
+  const [query, setQuery] = useState(''); // recherche tapée sur l'accueil
   const [coding, setCoding] = useState(false); // arrivé par « Coder avec Claude »
   const [keysOpen, setKeysOpen] = useState(false);
   const [settled, setSettled] = useState(false); // ouverture terminée
@@ -246,7 +249,7 @@ function MainRoom() {
   const [discord, setDiscord] = useState(null); // { name } si un salon est relié
   useEffect(() => { window.api?.discordStatus().then(setDiscord); }, []);
   const [sounds, setSounds] = useState(() => load('sounds', true));
-  const toggleSounds = () => { save('sounds', !sounds); setSounds(!sounds); if (!sounds) chime('join'); };
+  const toggleSounds = () => { save('sounds', !sounds); setSounds(!sounds); if (!sounds) { chime('join'); setTimeout(() => chime('leave'), 1100); toast('D’abord une arrivée, puis un départ'); } };
   const closeGuide = () => { setGuide(false); save('guideDone', true); };
   const s = useStreamer();
   const tab = s.live?.party && mode === 'stream' ? 'party' : mode; // une session vidéo remplace l'écran « Diffuser »
@@ -280,8 +283,8 @@ function MainRoom() {
       <TitleBar><Logo size={20} />Streamtiz<UpdateButton /></TitleBar>
 
       <nav className="rail" aria-label="Navigation">
-        {[['hub', 'home', 'Accueil'], ['stream', 'monitor', 'Diffuser'], ['party', 'tv', 'YouTube à plusieurs'], ['watch', 'play', 'Regarder un ami']].filter(([k]) => canStream || (k !== 'stream' && k !== 'party')).map(([k, icon, label]) => (
-          <button key={k} className={'nav' + (tab === k ? ' on' : '')} aria-current={tab === k ? 'page' : undefined} aria-label={label} data-tip={label} onClick={() => { setJoinCode(null); setCoding(false); setMode(k); }}>
+        {[['hub', 'home', 'Accueil'], ['stream', 'monitor', 'Diffuser'], ['party', 'tv', 'Vidéo à plusieurs'], ['watch', 'play', 'Regarder un ami']].filter(([k]) => canStream || (k !== 'stream' && k !== 'party')).map(([k, icon, label]) => (
+          <button key={k} className={'nav' + (tab === k ? ' on' : '')} aria-current={tab === k ? 'page' : undefined} aria-label={label} data-tip={label} onClick={() => { setJoinCode(null); setCoding(false); setQuery(''); setMode(k); }}>
             {tab === k && <motion.span layoutId="nav-bg" className="nav-bg" transition={spring} />}
             <Icon name={icon} size={21} />
             {s.live && k === (s.live.party ? 'party' : 'stream') && <i className="live-dot" />}
@@ -306,10 +309,10 @@ function MainRoom() {
         {canStream && <button className="nav help" onClick={() => { setMode('stream'); setGuide(true); }} aria-label="Comment ça marche ?" data-tip="Comment ça marche ?">?</button>}
       </nav>
 
-      {(tab === 'party' || s.live?.party) && <PartyMode s={s} hidden={tab !== 'party'} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} inviting={inviting} setInviting={setInviting} onLive={() => setMode('stream')} />}
+      {(tab === 'party' || s.live?.party) && <PartyMode s={s} query={query} covered={friendsOpen || discordOpen || keysOpen} hidden={tab !== 'party'} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} inviting={inviting} setInviting={setInviting} onLive={() => setMode('stream')} />}
       {tab === 'hub' && <Hub s={s} people={people} mates={mates} here={here} last={s.last} canStream={canStream} quality={(QUALITIES[load('quality')] || QUALITIES['1080p60']).label}
         onGo={async id => { await s.start(id, QUALITIES[load('quality')] ? load('quality') : '1080p60'); setMode('stream'); }}
-        onPick={() => { setCoding(false); setMode('stream'); }} onCode={() => { setCoding(true); setMode('stream'); }} onFilm={async v => { await s.startParty(v); setMode('party'); }} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setKeysOpen(true)}
+        onPick={() => { setCoding(false); setMode('stream'); }} onCode={() => { setCoding(true); setMode('stream'); }} onFilm={q => { s.clearError(); setQuery(q); setMode('party'); }} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setKeysOpen(true)}
         onJoin={c => { setJoinCode(c); setMode('watch'); }} />}
       {tab === 'stream'
         ? <StreamMode s={s} coding={coding} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} config={config} inviting={inviting} setInviting={setInviting}
@@ -572,11 +575,10 @@ function StreamMode({ s, coding, mates, inviteMate, config, guide, inviting, set
   );
 }
 
-/* Regarder une vidéo YouTube à plusieurs : l'hôte se sert du lecteur, les amis suivent */
-function PartyMode({ s, hidden, mates, inviteMate, inviting, setInviting, onLive }) {
+/* Regarder une vidéo à plusieurs : l'hôte se sert du lecteur, les amis suivent */
+function PartyMode({ s, hidden, covered, query, mates, inviteMate, inviting, setInviting, onLive }) {
   const toast = useToast();
-  const [link, setLink] = useState('');
-  const [bad, setBad] = useState('');
+  const [browsing, setBrowsing] = useState(false);
   const [state, setState] = useState(-1);
   const tube = useRef();
   const stage = useRef();
@@ -593,30 +595,23 @@ function PartyMode({ s, hidden, mates, inviteMate, inviting, setInviting, onLive
     if (st !== 3 && st !== -1) on.current = st === 1; // pendant un chargement, rien ne change pour les amis
     live?.tell();
   };
-  const submit = e => {
-    e.preventDefault();
-    const film = parseVideo(link);
-    if (!film) return setBad('Ce n’est pas un lien de vidéo YouTube. Copie l’adresse de la vidéo, puis colle-la ici.');
-    setBad(''); setLink('');
-    if (live) tube.current.do('loadVideoById', film.id, film.t); else s.startParty(film);
-  };
-  const failed = code => toast(code === 100 ? 'Cette vidéo n’existe plus, ou elle est privée' : 'YouTube interdit de lire cette vidéo ailleurs que sur son site. Choisis-en une autre', 'warn');
-  const field = <input value={link} onChange={e => { setLink(e.target.value); setBad(''); }} placeholder={live ? 'Changer de vidéo' : 'Lien YouTube'} aria-label="Lien YouTube" autoComplete="off" />;
+  const pick = film => { setBrowsing(false); if (live) tube.current.do('loadVideoById', film.id, film.t); else s.startParty(film); };
+  const failed = code => toast(code === 'file' ? 'Ce site refuse que sa vidéo soit lue ailleurs. Choisis-en une autre' : code === 100 ? 'Cette vidéo n’existe plus, ou elle est privée' : 'YouTube interdit de lire cette vidéo ailleurs que sur son site. Choisis-en une autre', 'warn');
 
   return (
     <main ref={stage} className={'stage' + (live ? ' cinema' : '')} style={hidden ? { display: 'none' } : undefined}>
       <Glow />
-      {live && <Tube ref={tube} id={live.film.id} t={live.film.t} controls onChange={changed} onError={failed} />}
+      {live && <Player ref={tube} id={live.film.id} t={live.film.t} controls onChange={changed} onError={failed} />}
+      {live && browsing && !hidden && <Browse covered={covered} onPick={pick} onClose={() => setBrowsing(false)} />}
       {!live ? (
-        <motion.form className="card join" onSubmit={submit} {...rise}>
-          <h1>YouTube à plusieurs</h1>
-          {s.live ? <><p className="hint">Tu es déjà en direct. Arrête ton live pour lancer une vidéo ensemble.</p><button type="button" className="go" onClick={onLive}>Revenir au live</button></> : <>
-            <p className="hint">Colle le lien d’une vidéo. Tu gères la lecture, tes amis suivent au même moment.</p>
-            <div className="field">{field}</div>
-            <button className="go" disabled={!link.trim() || s.busy}>{s.busy && <span className="spinner" />}{s.busy ? 'Connexion…' : 'Lancer la session'}</button>
-            {(bad || s.error) && <p className="error">{bad || s.error}</p>}
-          </>}
-        </motion.form>
+        s.live || s.busy || s.error ? (
+          <motion.section className="card join" {...rise}>
+            <h1>Vidéo à plusieurs</h1>
+            {s.live ? <><p className="hint">Tu es déjà en direct. Arrête ton live pour lancer une vidéo ensemble.</p><button className="go" onClick={onLive}>Revenir au live</button></>
+              : s.busy ? <p className="hint wait"><span className="spinner" />Je prépare le salon…</p>
+              : <><p className="error">{s.error}</p><button className="go" onClick={s.clearError}>Choisir une vidéo</button></>}
+          </motion.section>
+        ) : !hidden && <Browse key={query} query={query} covered={covered} onPick={pick} />
       ) : (
         <>
           <div className="top">
@@ -625,11 +620,10 @@ function PartyMode({ s, hidden, mates, inviteMate, inviting, setInviting, onLive
           </div>
           <div className="dock">
             <AnimatePresence>{inviting && <InviteCard s={s} mates={mates} inviteMate={inviteMate} onClose={() => setInviting(false)} />}</AnimatePresence>
-            {bad && <p className="chip rest" role="alert">{bad}</p>}
             <div className="bar">
               <span className="time">{elapsed}</span>
               <button className="round" onClick={() => tube.current.do(state === 1 ? 'pauseVideo' : 'playVideo')} aria-label={state === 1 ? 'Pause pour tout le monde' : 'Lecture pour tout le monde'} data-tip={state === 1 ? 'Pause pour tout le monde' : 'Lecture pour tout le monde'}><Icon name={state === 1 ? 'pause' : 'play'} size={20} /></button>
-              <form className="field" onSubmit={submit}>{field}<button className="soft" disabled={!link.trim()}>Lire</button></form>
+              <button className="soft" onClick={() => { setInviting(false); setBrowsing(true); }}>Changer de vidéo</button>
               <button className={'round' + (inviting ? ' on' : '')} onClick={() => setInviting(v => !v)} aria-expanded={inviting} aria-label="Inviter un ami" data-tip="Inviter un ami"><Icon name="addUser" size={20} /></button>
               <button className="round" onClick={() => stage.current.requestFullscreen()} aria-label="Plein écran" data-tip="Plein écran (Échap pour sortir)"><Icon name="expand" size={20} /></button>
               <button className="stop" onClick={s.stop}>Arrêter</button>
@@ -822,7 +816,7 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
       <Glow />
       <div className="picture" onClick={point}><video ref={videoRef} autoPlay playsInline /></div>
       {!mini && state === 'live' && <Marks marks={marks} video={videoRef} />}
-      {film && <FollowTube film={film} volume={volume} muted={muted} />}
+      {film && <FollowTube film={film} volume={volume} muted={muted} onError={code => toast(code === 'file' ? 'Cette vidéo ne s’ouvre pas chez toi. Préviens ton ami' : 'YouTube refuse de lire cette vidéo ici', 'warn')} />}
       <audio ref={audioRef} autoPlay />
 
       <AnimatePresence>

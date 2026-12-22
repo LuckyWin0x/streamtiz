@@ -31,6 +31,8 @@ const PATHS = {
   tv: 'M3 8h18v12H3zM8 3l4 5 4-5M10.500 11.500l4 2.500-4 2.500z',
   bulb: 'M9 18h6M10 21h4M8.500 15c-1.500-1.200-2.500-3-2.500-5a6 6 0 0112 0c0 2-1 3.800-2.500 5z',
   grow: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  back: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
   pause: 'M8.500 5v14M15.500 5v14',
   swap: 'M21 10V4H3v12h7M14 14h7M18 11l3 3-3 3M21 19h-7M17 16l-3 3 3 3',
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
@@ -72,21 +74,28 @@ export function TitleBar({ children }) {
 }
 
 /* ---------- Petits sons d'arrivée et de départ (entendus par le streamer seulement) ---------- */
-let audio;
+let audio, rest;
+/** Dessine le son dans un contexte audio. Arrivée : trois notes rapides qui montent. Départ : deux notes graves et lentes qui descendent. */
+export function ring(ctx, kind, t0) {
+  const notes = kind === 'join' ? [[261.63, 0], [329.63, 0.1], [392, 0.2]] : [[293.66, 0], [196, 0.24]];
+  const [level, attack, tail] = kind === 'join' ? [0.085, 0.028, 0.6] : [0.1, 0.05, 0.85];
+  const soft = ctx.createBiquadFilter(); // retire ce qui pique l'oreille
+  soft.type = 'lowpass'; soft.frequency.value = kind === 'join' ? 1100 : 700; soft.connect(ctx.destination);
+  for (const [freq, late] of notes) for (const [mult, part] of [[1, 1], [2, 0.14]]) {
+    const t = t0 + late, osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'sine'; osc.frequency.value = freq * mult;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(level * part, t + attack);
+    gain.gain.setTargetAtTime(0, t + attack, tail / 5);
+    osc.connect(gain).connect(soft);
+    osc.start(t); osc.stop(t + attack + tail * 1.3);
+  }
+}
 export function chime(kind) {
   audio ??= new AudioContext();
   audio.resume();
-  const t0 = audio.currentTime + 0.02;
-  // Deux notes : ça monte à l'arrivée, ça descend au départ
-  (kind === 'join' ? [587.33, 880] : [659.25, 440]).forEach((freq, i) => {
-    const t = t0 + i * 0.11, osc = audio.createOscillator(), gain = audio.createGain();
-    osc.type = 'sine'; osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.11, t + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0006, t + 0.42);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(t); osc.stop(t + 0.45);
-  });
+  ring(audio, kind, audio.currentTime + 0.03);
+  clearTimeout(rest); rest = setTimeout(() => audio.suspend(), 2500); // rien ne tourne entre deux sons
 }
 
 /* ---------- Avatar : couleur stable dérivée du pseudo ---------- */

@@ -23,7 +23,7 @@ Vous êtes déjà en vocal sur Discord, mais son partage d’écran ne vous pla�
 - **Pas de spam.** Un ami ne peut pas t’inviter en boucle, et tu peux le mettre en silence une heure.
 - **Tout se change en plein live.** Montre une autre fenêtre, change la qualité, ou mets en pause pour cacher ton écran, sans couper tes amis.
 - **Coder avec Claude, à plusieurs.** Ton code reste bien lisible, tes amis montrent un endroit du doigt et te proposent des idées.
-- **YouTube à plusieurs.** Colle un lien, invite tes amis : la vidéo avance, s’arrête et reprend en même temps chez tout le monde.
+- **Vidéo à plusieurs.** Choisis une vidéo sur YouTube, sans quitter l’appli : elle avance, s’arrête et reprend en même temps chez tout le monde.
 - **Un lien pour tout le groupe.** Tes amis peuvent aussi regarder dans leur navigateur, sans rien installer. Le lien ne marche plus dès que le live s’arrête.
 - **Des mises à jour en un clic.** Un bouton apparaît dans l’appli quand une nouvelle version est prête.
 

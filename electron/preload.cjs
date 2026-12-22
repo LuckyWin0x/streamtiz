@@ -36,6 +36,12 @@ contextBridge.exposeInMainWorld('api', {
   inviteFriend: (id, room) => ipcRenderer.invoke('friends:invite', id, room),
   onFriends: (state, notice) => { ipcRenderer.on('friends:state', (_e, v) => state(v)); ipcRenderer.on('friends:notice', (_e, v) => notice(v)); },
   replyInvite: (ref, what) => ipcRenderer.send('popup:reply', ref, what), // 'big' | 'mini' | 'no' | 'hour'
+  webOpen: (bounds, url) => ipcRenderer.send('web:open', bounds, url),
+  webMove: bounds => ipcRenderer.send('web:move', bounds),
+  webShow: v => ipcRenderer.send('web:show', v),
+  webGo: what => ipcRenderer.send('web:go', what), // 'back' | 'forward' | une adresse
+  webClose: from => ipcRenderer.send('web:close', from),
+  onWeb: cb => { const h = (_e, what, v) => cb(what, v); ipcRenderer.on('web:event', h); return () => ipcRenderer.removeListener('web:event', h); },
   viewerHand: what => ipcRenderer.send('viewer:hand', what), // 'grab' | 'left' | 'right' | 'move' | 'drop'
   viewerMini: mini => ipcRenderer.send('viewer:mini', mini),
   windowDo: what => ipcRenderer.send('window:do', what), // 'min' | 'max' | 'close'

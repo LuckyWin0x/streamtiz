@@ -2,6 +2,19 @@
 
 Ce fichier remplit la page « Releases » de GitHub. Une section `## x.y.z` par version.
 
+## 1.4.0
+### Nouveau
+- **Choisis ta vidéo directement sur YouTube.** Plus de lien à copier : YouTube s’ouvre dans l’appli, tu cliques sur une vidéo, et elle se lance pour tout le monde. Tu peux aussi chercher depuis l’accueil.
+- **Des vidéos d’autres sites.** Tape l’adresse d’un site et lance sa vidéo : si elle peut être partagée, le bouton « La regarder ensemble » apparaît.
+
+### Amélioré
+- **Sons d’arrivée et de départ plus doux**, et bien différents : trois notes qui montent quand un ami arrive, deux notes graves qui descendent quand il part. Clique sur la cloche pour les écouter.
+
+### Bon à savoir
+- Netflix, Disney+ et beaucoup de sites de streaming protègent leurs vidéos : elles ne peuvent pas être lancées ensemble.
+- Pour une vidéo d’un autre site que YouTube, tes amis doivent avoir la version 1.4.0, ou regarder depuis leur navigateur.
+- Ce navigateur est séparé du reste : il n’a accès ni à ton micro, ni à ta caméra, ni à tes fichiers, et il se ferme dès que la vidéo est choisie.
+
 ## 1.3.0
 ### Nouveau
 - **Coder avec Claude, à plusieurs.** Un nouveau mode pour montrer ton code :
