@@ -1,0 +1,675 @@
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { QUALITIES, startStream, watchStream } from './stream.js';
+import { Guide, Intro } from './welcome.jsx';
+import { Hub, KeysCard } from './hub.jsx';
+import { Avatar, Icon, Logo, TitleBar, ToastProvider, avatarColor, chime, displayName, useAmbient, useElapsed, useToast } from './ui.jsx';
+
+const spring = { type: 'spring', stiffness: 360, damping: 32 };
+const QUALITY_HINT = { '720p30': 'Connexion faible', '1080p30': 'Bureau, films', '1080p60': 'Jeux' };
+
+// Réglages gardés d'une fois sur l'autre
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <Room />
+    </ToastProvider>
+  );
+}
+
+/* ================= Logique du streamer ================= */
+function useStreamer() {
+  const toast = useToast();
+  const [live, setLive] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [viewers, setViewers] = useState([]);
+  const [invites, setInvites] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [groupLink, setGroupLink] = useState(null);
+  const [sent, setSent] = useState(false); // lien envoyé dans Discord
+  const [preparing, setPreparing] = useState(false); // lien du groupe en cours de création
+  const [muted, setMuted] = useState(false);
+  const [friends, setFriends] = useState(() => load('friends', [])); // pseudos déjà invités
+  useEffect(() => save('friends', friends), [friends]);
+  const liveRef = useRef(null);
+  const met = useRef(new Set()); // tous ceux qui sont passés pendant ce live
+  const [last, setLast] = useState(() => load('dernierLive', null));
+
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(async () => setStats(await live.stats()), 1000);
+    return () => clearInterval(t);
+  }, [live]);
+
+  const stop = () => {
+    const was = liveRef.current;
+    if (was) { const l = { at: was.startedAt, ms: Date.now() - was.startedAt, who: [...met.current] }; save('dernierLive', l); setLast(l); }
+    met.current = new Set();
+    was?.stop();
+    liveRef.current = null;
+    setLive(null); setViewers([]); setInvites([]); setStats(null); setMuted(false); setGroupLink(null); setSent(false); setPreparing(false);
+    window.api.shareStop();
+  };
+
+  const start = async (sourceId, quality) => {
+    setBusy(true); setError('');
+    try {
+      const session = await startStream({
+        sourceId, quality,
+        onViewers: (all, ev) => {
+          // La fenêtre "Voir comme un ami" n'est pas un vrai spectateur : on la masque.
+          const isPreview = id => String(id).startsWith('__apercu');
+          setViewers(all.filter(id => !isPreview(id)));
+          if (ev && isPreview(ev.who)) return;
+          if (ev && load('sounds', true)) chime(ev.type);
+          if (ev?.type === 'join') met.current.add(displayName(ev.who));
+          if (ev?.type === 'join') toast(`${displayName(ev.who)} a rejoint le salon`, 'ok');
+          if (ev?.type === 'leave') toast(`${displayName(ev.who)} est parti`);
+        },
+        onEnded: () => { if (liveRef.current) { stop(); toast('Stream arrêté'); } },
+      });
+      session.startedAt = Date.now();
+      session.quality = quality;
+      liveRef.current = session;
+      setLive(session);
+      // Le lien du groupe se prépare en arrière-plan, puis il est copié tout seul
+      setPreparing(true);
+      window.api.shareStart(session.roomName).then(async res => {
+        if (!res || liveRef.current !== session) return;
+        setGroupLink(res.link); setSent(!!res.sent);
+        if (res.sent) return; // la carte l'affiche déjà
+        await window.api.copy(res.link);
+        if (res.sent === false) toast('Discord a refusé le message. Le lien est copié, colle-le toi-même', 'warn');
+      }).catch(() => { if (liveRef.current === session) toast('Lien du groupe indisponible, invite tes amis un par un', 'warn'); })
+        .finally(() => { if (liveRef.current === session) setPreparing(false); });
+      if (session.audioError) toast("Le son du PC n'est pas capturé, seule l'image part", 'warn');
+    } catch (e) {
+      setError(e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const invite = async pseudo => {
+    const inv = await window.api.createInvite(live.roomName, pseudo);
+    const who = displayName(inv.name);
+    setInvites(list => [inv, ...list]);
+    if (pseudo.trim()) setFriends(list => [who, ...list.filter(f => f !== who)].slice(0, 12));
+    await window.api.copy(inv.link);
+    toast(`Lien pour ${displayName(inv.name)} copié`, 'ok');
+  };
+
+  const toggleMute = () => { live.setMuted(!muted); setMuted(!muted); };
+  const forget = who => setFriends(list => list.filter(f => f !== who));
+
+  return { last, live, busy, error, viewers, invites, stats, muted, friends, groupLink, sent, preparing, start, stop, invite, toggleMute, forget };
+}
+
+/* ================= La fenêtre : colonne à gauche, scène à droite ================= */
+// Fenêtre "Voir comme un ami" : ouverte par l'appli avec #apercu=<code> dans l'adresse.
+const PREVIEW_CODE = location.hash.startsWith('#apercu=') ? location.hash.slice('#apercu='.length) : null;
+
+const hashData = key => { try { return location.hash.startsWith(key) ? JSON.parse(decodeURIComponent(location.hash.slice(key.length))) : null; } catch { return null; } };
+const INVITE = hashData('#invitation='); // notification en bas à droite
+const FRIEND = hashData('#ami='); // fenêtre pour regarder un ami
+
+function Room() {
+  if (INVITE) return <InvitePopup {...INVITE} />;
+  if (FRIEND) return <FriendWindow {...FRIEND} />;
+  if (PREVIEW_CODE) {
+    return (
+      <div className="room solo">
+        <TitleBar>Vue d’un ami<span>Ton stream tel qu’il arrive chez tes amis</span></TitleBar>
+        <WatchMode autoCode={PREVIEW_CODE} />
+      </div>
+    );
+  }
+  return <MainRoom />;
+}
+
+/* Invitation reçue, en bas à droite de l'écran */
+function InvitePopup({ inv, name, life }) {
+  const reply = what => window.api.replyInvite(inv, what);
+  useEffect(() => { if (load('sounds', true)) chime('join'); }, []);
+  return (
+    <section className="popup" role="alertdialog" aria-label={`${name} t’invite`}>
+      <div className="popup-who"><Avatar id={name} size={46} /><p><strong>{name}</strong>t’invite à regarder son écran</p>
+        <button className="quiet" onClick={() => reply('hour')} title={`Ne plus voir les invitations de ${name} pendant une heure`}>Silence 1 h</button></div>
+      <div className="popup-do">
+        <button className="go" onClick={() => reply('big')}>Regarder</button>
+        <button className="soft" onClick={() => reply('mini')}><Icon name="shrink" size={18} />En petit</button>
+        <button className="soft" onClick={() => reply('no')}>Refuser</button>
+      </div>
+      <i className="life" style={{ animationDuration: life + 'ms' }} />
+    </section>
+  );
+}
+
+/* Fenêtre pour regarder un ami : petite dans un coin, ou grande */
+function FriendWindow({ code, name, mini: first }) {
+  const [mini, setMini] = useState(first);
+  const resize = m => { window.api.viewerMini(m); setMini(m); };
+  return (
+    <div className={'room solo' + (mini ? ' mini' : '')}>
+      {!mini && <TitleBar>{name}<span>en direct</span></TitleBar>}
+      <WatchMode autoCode={code} mini={mini} onMini={resize} onLeave={() => window.api.windowDo('close')} />
+    </div>
+  );
+}
+
+/* Nouvelle version : télécharger, puis redémarrer quand on veut */
+function UpdateButton() {
+  const [u, setU] = useState({ status: 'none' });
+  const toast = useToast();
+  useEffect(() => { window.api?.updateGet().then(setU); window.api?.onUpdate(setU); }, []);
+  useEffect(() => { if (u.error) toast(u.error, 'warn'); }, [u.error]);
+  if (u.status === 'none') return null;
+  const go = async () => { const r = await window.api.updateGo(); if (r.error) toast(r.error, 'warn'); };
+  return (
+    <button className="update" onClick={go} disabled={u.status === 'loading'} style={{ '--p': (u.percent || 0) + '%' }}
+      title={u.status === 'done' ? 'L’appli se ferme, se met à jour et se rouvre' : `Passer à la version ${u.version}`}>
+      {u.status === 'ready' ? `Mettre à jour (${u.version})` : u.status === 'loading' ? `Téléchargement ${u.percent || 0} %` : 'Redémarrer pour installer'}
+    </button>
+  );
+}
+
+function MainRoom() {
+  const [canStream, setCanStream] = useState(window.api?.canStream ?? true); // faux tant qu'il n'y a pas de clés LiveKit
+  const [mode, setMode] = useState('hub');
+  const [joinCode, setJoinCode] = useState(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [settled, setSettled] = useState(false); // ouverture terminée
+  const [people, setPeople] = useState(null); // moi, mes amis et mes réglages (voir friends.cjs)
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [config, setConfig] = useState(null);
+  const [intro, setIntro] = useState(true);
+  const [guide, setGuide] = useState(() => canStream && !load('guideDone', false));
+  const [inviting, setInviting] = useState(false);
+  const [discordOpen, setDiscordOpen] = useState(false);
+  const [discord, setDiscord] = useState(null); // { name } si un salon est relié
+  useEffect(() => { window.api?.discordStatus().then(setDiscord); }, []);
+  const [sounds, setSounds] = useState(() => load('sounds', true));
+  const toggleSounds = () => { save('sounds', !sounds); setSounds(!sounds); if (!sounds) chime('join'); };
+  const closeGuide = () => { setGuide(false); save('guideDone', true); };
+  const s = useStreamer();
+  const toast = useToast();
+  useEffect(() => { window.api?.config().then(setConfig); }, []);
+  // Dès que le live démarre, l'étape suivante est évidente : inviter quelqu'un
+  useEffect(() => { setInviting(!!s.live); }, [s.live]);
+
+  useEffect(() => {
+    window.api?.friends().then(setPeople);
+    window.api?.onFriends(st => setPeople(p => ({ ...p, ...st })), n => toast(n.text, n.kind));
+  }, []);
+  const here = s.viewers.map(displayName);
+  const mates = (people?.friends || []).filter(f => f.status === 'ok');
+  const asks = (people?.friends || []).filter(f => f.status === 'ask').length;
+  const inviteMate = async f => {
+    if (!canStream) return setFriendsOpen(true);
+    if (here.includes(f.name)) return toast(`${f.name} te regarde déjà`, 'ok');
+    if (!s.live) return toast(`Passe en direct pour inviter ${f.name}`);
+    const r = await window.api.inviteFriend(f.id, s.live.roomName);
+    toast(r.error || `Invitation envoyée à ${f.name}`, r.error ? 'warn' : 'ok');
+  };
+  // Dans la colonne : ceux qui regardent, puis les amis qui ont l'appli
+  const column = [...here.filter(n => !mates.some(f => f.name === n)).map((name, i) => ({ id: 'v' + name + i, name })), ...mates]
+    .sort((a, b) => here.includes(b.name) - here.includes(a.name));
+
+  return (
+    <>
+    <AnimatePresence>{intro && <Intro onDone={() => setIntro(false)} />}</AnimatePresence>
+    <div className={'room app' + (s.live ? ' on-air' : '') + (settled ? ' settled' : intro ? '' : ' open')} onTransitionEnd={e => e.target === e.currentTarget && e.propertyName === 'clip-path' && setSettled(true)}>
+      <TitleBar><Logo size={20} />Stream entre amis<UpdateButton /></TitleBar>
+
+      <nav className="rail" aria-label="Navigation">
+        {[['hub', 'home', 'Accueil'], ['stream', 'monitor', 'Diffuser'], ['watch', 'play', 'Regarder un ami']].filter(([k]) => canStream || k !== 'stream').map(([k, icon, label]) => (
+          <button key={k} className={'nav' + (mode === k ? ' on' : '')} aria-current={mode === k ? 'page' : undefined} aria-label={label} data-tip={label} onClick={() => { setJoinCode(null); setMode(k); }}>
+            {mode === k && <motion.span layoutId="nav-bg" className="nav-bg" transition={spring} />}
+            <Icon name={icon} size={21} />
+            {k === 'stream' && s.live && <i className="live-dot" />}
+          </button>
+        ))}
+        <span className="sep" />
+        <div className="friends">
+          <AnimatePresence initial={false}>
+            {column.map(({ id, name: who, ...f }) => (
+              <motion.button key={id} layout className={'friend' + (here.includes(who) ? ' here' : '')} onClick={() => inviteMate({ id, name: who, ...f })}
+                aria-label={here.includes(who) ? `${who} te regarde` : canStream ? `Inviter ${who}` : who} data-tip={here.includes(who) ? `${who} te regarde` : canStream ? `Inviter ${who}` : who}
+                initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.5 }} transition={spring}>
+                <Avatar id={who} size={44} online={here.includes(who) ? true : undefined} />
+              </motion.button>
+            ))}
+          </AnimatePresence>
+          <button className="add" onClick={() => setFriendsOpen(true)} aria-label="Mes amis" data-tip={asks ? 'Demande d’ami reçue' : 'Mes amis'}><Icon name="users" size={20} />{asks > 0 && <i className="count">{asks}</i>}</button>
+        </div>
+        <span className="push" />
+        {canStream && <button className="nav chat" onClick={() => setDiscordOpen(true)} aria-label="Relier Discord" data-tip={discord ? 'Discord est relié' : 'Relier Discord'}><Icon name="chat" size={20} />{discord && <i className="live-dot ok" />}</button>}
+        <button className="nav bell" onClick={toggleSounds} aria-pressed={sounds} aria-label="Sons d’arrivée et de départ" data-tip={sounds ? 'Couper les sons d’arrivée' : 'Activer les sons d’arrivée'}><Icon name={sounds ? 'bell' : 'bellOff'} size={20} /></button>
+        {canStream && <button className="nav help" onClick={() => { setMode('stream'); setGuide(true); }} aria-label="Comment ça marche ?" data-tip="Comment ça marche ?">?</button>}
+      </nav>
+
+      {mode === 'hub' && <Hub s={s} people={people} mates={mates} here={here} last={s.last} canStream={canStream} quality={(QUALITIES[load('quality')] || QUALITIES['1080p60']).label}
+        onGo={async id => { await s.start(id, QUALITIES[load('quality')] ? load('quality') : '1080p60'); setMode('stream'); }}
+        onPick={() => setMode('stream')} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setKeysOpen(true)}
+        onJoin={c => { setJoinCode(c); setMode('watch'); }} />}
+      {mode === 'stream'
+        ? <StreamMode s={s} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} config={config} inviting={inviting} setInviting={setInviting}
+            guide={guide && !intro && <Guide key="guide" group={!!s.groupLink} preparing={s.preparing} sent={s.sent} step={!s.live ? 0 : s.viewers.length ? 3 : s.invites.length ? 2 : 1} onClose={closeGuide} />} />
+        : mode === 'watch' && <WatchMode autoCode={joinCode} />}
+      {keysOpen && <KeysCard onClose={() => setKeysOpen(false)} onDone={() => { setKeysOpen(false); setCanStream(true); window.api.config().then(setConfig); toast('Tu peux diffuser', 'ok'); }} />}
+      <AnimatePresence>{friendsOpen && people && <FriendsCard people={people} setPeople={setPeople} canStream={canStream} onClose={() => setFriendsOpen(false)} />}</AnimatePresence>
+      <AnimatePresence>{discordOpen && <DiscordCard discord={discord} onChange={setDiscord} onClose={() => setDiscordOpen(false)} />}</AnimatePresence>
+    </div>
+    </>
+  );
+}
+
+const Glow = () => <div className="glow" aria-hidden="true"><i className="l" /><i className="r" /></div>;
+const rise = { initial: { opacity: 0, y: 26 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: 26 }, transition: spring };
+
+/* Mes amis : mon code, les demandes, la liste et les réglages des invitations */
+function FriendsCard({ people, setPeople, canStream, onClose }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const toast = useToast();
+  useEffect(() => {
+    const esc = e => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
+  const act = async (...a) => { const r = await window.api.friendsDo(...a); setError(r.error || ''); return !r.error; };
+  const submit = async e => {
+    e.preventDefault(); setBusy(true);
+    const ok = await act(people.me ? 'add' : 'activate', text);
+    setBusy(false);
+    if (ok) { setText(''); if (people.me) toast('Demande envoyée', 'ok'); }
+  };
+  const copy = async () => { await window.api.copy(people.me.code); setCopied(true); setTimeout(() => setCopied(false), 1400); };
+  const boot = on => { window.api.friendsBoot(on); setPeople(p => ({ ...p, boot: on })); };
+  const order = { ask: 0, ok: 1, sent: 2 };
+  const list = [...people.friends].sort((a, b) => order[a.status] - order[b.status]);
+
+  return (
+    <motion.div className="veil" onMouseDown={e => e.target === e.currentTarget && onClose()} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <motion.section className="card discord" role="dialog" aria-modal="true" aria-label="Mes amis" initial={{ y: 14, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 14, scale: 0.97 }} transition={spring}>
+        <header><h2>{people.me ? 'Mes amis' : 'Reçois les invitations de tes amis'}</h2><button className="round small" onClick={onClose} aria-label="Fermer la carte Amis"><Icon name="close" size={16} /></button></header>
+        {people.me ? (
+          <>
+            <button className="soft wide" onClick={copy}><Icon name={copied ? 'check' : 'copy'} size={17} />{copied ? 'Code copié' : 'Copier mon code ami'}</button>
+            <p className="hint">Envoie ton code à un ami, ou colle le sien. Un seul des deux suffit, l’autre accepte.</p>
+          </>
+        ) : <p className="hint">Choisis le pseudo que tes amis verront. Une invitation apparaîtra en bas à droite de ton écran, même pendant un jeu en fenêtre. Elle passe chiffrée par ntfy.sh, un service gratuit.</p>}
+        <form className="field" onSubmit={submit}>
+          <input id="friend" key={people.me ? 'code' : 'nom'} autoFocus value={text} onChange={e => setText(e.target.value)} placeholder={people.me ? 'Code d’un ami' : 'Ton pseudo'} aria-label={people.me ? 'Code d’un ami' : 'Ton pseudo'} maxLength={people.me ? 600 : 24} autoComplete="off" />
+          <button className="go" type="submit" disabled={!text.trim() || busy}>{people.me ? 'Ajouter' : 'Activer'}</button>
+        </form>
+        {error && <p className="error" role="alert">{error}</p>}
+        {list.length > 0 && (
+          <ul className="pending mates">
+            {list.map(f => (
+              <li key={f.id}>
+                <Avatar id={f.name} size={34} /><span>{f.name}<small>{f.status === 'ask' ? 'Veut t’ajouter' : f.status === 'sent' ? 'N’a pas encore accepté' : f.muted ? 'Invitations coupées' : canStream ? 'Peut être invité' : 'Peut t’inviter'}</small></span>
+                {f.status === 'ask' && <button className="go tiny" onClick={() => act('accept', f.id)}>Accepter</button>}
+                {f.status === 'ok' && <button className="round small" aria-pressed={f.muted} aria-label={f.muted ? `Recevoir les invitations de ${f.name}` : `Couper les invitations de ${f.name}`} title={f.muted ? 'Recevoir ses invitations' : 'Couper ses invitations'} onClick={() => act('mute', f.id, !f.muted)}><Icon name={f.muted ? 'bellOff' : 'bell'} size={16} /></button>}
+                <button className="round small" aria-label={f.status === 'ask' ? `Refuser ${f.name}` : `Retirer ${f.name}`} title={f.status === 'ask' ? 'Refuser' : 'Retirer'} onClick={() => act('remove', f.id)}><Icon name="close" size={15} /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {people.me && (
+          <div className="switches">
+            <Switch label="Ne pas déranger" hint="Aucune invitation ne s’affiche" on={people.dnd} set={v => act('set', 'dnd', v)} />
+            <Switch label="Rester joignable" hint="Fermer la fenêtre laisse l’appli près de l’horloge" on={people.stay} set={v => act('set', 'stay', v)} />
+            {people.boot !== null && <Switch label="Lancer avec Windows" hint="Sans ouvrir de fenêtre" on={people.boot} set={boot} />}
+          </div>
+        )}
+      </motion.section>
+    </motion.div>
+  );
+}
+const Switch = ({ label, hint, on, set }) => (
+  <button className={'switch' + (on ? ' on' : '')} role="switch" aria-checked={!!on} onClick={() => set(!on)}><span>{label}<small>{hint}</small></span><i /></button>
+);
+
+/* Relier un salon Discord : le lien du live y est envoyé tout seul */
+function DiscordCard({ discord, onChange, onClose }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => {
+    const esc = e => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
+  const submit = async e => {
+    e.preventDefault(); setBusy(true); setError('');
+    const res = await window.api.discordConnect(url);
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    setUrl(''); onChange(res.ok); toast('Discord est relié', 'ok');
+  };
+  const forget = async () => { await window.api.discordForget(); onChange(null); };
+
+  return (
+    <motion.div className="veil" onMouseDown={e => e.target === e.currentTarget && onClose()} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <motion.section className="card discord" role="dialog" aria-modal="true" aria-label="Relier Discord" initial={{ y: 14, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 14, scale: 0.97 }} transition={spring}>
+        <header><h2>{discord ? 'Discord est relié' : 'Relier un salon Discord'}</h2><button className="round small" onClick={onClose} aria-label="Fermer la carte Discord"><Icon name="close" size={16} /></button></header>
+        {discord ? (
+          <>
+            <p className="hint">À chaque live, le lien part tout seul avec le webhook « {discord.name} ». À la fin, le message devient « Le live est terminé ».</p>
+            <button className="soft" onClick={forget}>Ne plus envoyer</button>
+          </>
+        ) : (
+          <>
+            <p className="hint">Le lien de chaque live y sera envoyé tout seul. À faire une seule fois :</p>
+            <ol>
+              <li>Dans Discord, ouvre les paramètres du salon (la roue dentée).</li>
+              <li>Va dans Intégrations, puis Webhooks, et crée un webhook.</li>
+              <li>Copie son URL et colle-la ici.</li>
+            </ol>
+            <form className="field" onSubmit={submit}>
+              <input id="webhook" type="password" autoFocus value={url} onChange={e => setUrl(e.target.value)} placeholder="URL du webhook" aria-label="URL du webhook" autoComplete="off" />
+              <button className="go" type="submit" disabled={!url.trim() || busy}>{busy ? 'Vérification…' : 'Relier'}</button>
+            </form>
+            {error ? <p className="error" role="alert">{error}</p> : <p className="hint">Garde cette URL pour toi : elle permet d’écrire dans le salon. Elle reste chiffrée sur ton PC.</p>}
+          </>
+        )}
+      </motion.section>
+    </motion.div>
+  );
+}
+
+/* ================= Diffuser ================= */
+function StreamMode({ s, mates, inviteMate, config, guide, inviting, setInviting }) {
+  const [sources, setSources] = useState(null);
+  const [kind, setKind] = useState('screen');
+  const [sourceId, setSourceId] = useState(null);
+  const [quality, setQuality] = useState(() => (QUALITIES[load('quality')] ? load('quality') : '1080p60'));
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => save('quality', quality), [quality]);
+  const videoRef = useRef();
+  const imgRef = useRef();
+  const elapsed = useElapsed(s.live?.startedAt);
+  const disabled = !config?.configured;
+
+  const refresh = async () => {
+    setRefreshing(true);
+    const list = await window.api.listSources();
+    setSources(list); setRefreshing(false);
+    setSourceId(id => (list.some(x => x.id === id) ? id : list.find(x => x.screen)?.id ?? list[0]?.id ?? null));
+  };
+  useEffect(() => { if (!s.live) refresh(); }, [!!s.live]);
+  useEffect(() => { if (s.live && videoRef.current) videoRef.current.srcObject = s.live.media; }, [s.live]);
+
+  const selected = sources?.find(x => x.id === sourceId);
+  useAmbient(s.live ? videoRef : imgRef, s.live ? 'live' : sourceId);
+  const shown = (sources || []).filter(x => (kind === 'screen' ? x.screen : !x.screen));
+  const target = s.live ? QUALITIES[s.live.quality].fps : 0;
+  const sending = s.stats && s.stats.fps > 0; // vrai dès que quelqu'un regarde, Vue d'un ami comprise
+  const health = !sending ? 'idle' : s.stats.fps >= target * 0.8 ? 'good' : s.stats.fps >= target * 0.5 ? 'mid' : 'bad';
+
+  return (
+    <main className="stage">
+      <Glow />
+      {/* Le grand moment : au passage en direct, l'image recule puis s'ouvre en plein cadre */}
+      <motion.div className="picture" animate={s.live ? { scale: [0.9, 1], borderRadius: ['34px', '0px'] } : { scale: 1 }} transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}>
+        {s.live
+          ? <video ref={videoRef} autoPlay muted playsInline />
+          : selected && <motion.img key={selected.id} ref={imgRef} src={selected.thumb} alt={'Aperçu : ' + selected.name} initial={{ opacity: 0, scale: 1.03 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }} />}
+      </motion.div>
+      <AnimatePresence>{!s.live && <motion.div key="shade" className="shade" exit={{ opacity: 0 }} />}</AnimatePresence>
+
+      <div className="top">
+        {s.live && (
+          <>
+            <span className="chip red"><i className="live-dot" />En direct</span>
+            <span className={'chip stats ' + health} title={sending ? `${(s.stats.kbps / 1000).toFixed(1)} Mbit/s` : undefined}>
+              <Icon name="signal" size={14} />{sending ? `${s.stats.width}×${s.stats.height}, ${s.stats.fps} i/s` : 'En attente d’un ami'}
+            </span>
+            {s.live.hdr && <span className="chip hdr" title="Tes amis voient les bonnes couleurs, même sans écran HDR">HDR converti</span>}
+          </>
+        )}
+        <div className="bubbles">
+          <AnimatePresence>
+            {s.live && s.viewers.slice(0, 5).map(v => (
+              <motion.span key={v} layout className="bubble" style={{ '--c': avatarColor(v) }} initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.4 }} transition={spring}>
+                <Avatar id={v} size={34} />{displayName(v)}
+              </motion.span>
+            ))}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <AnimatePresence>{guide}</AnimatePresence>
+      {config && !config.configured && <p className="notice"><Icon name="alert" size={16} />Remplis le fichier <code>.env</code> avec tes clés LiveKit, puis relance l’appli.</p>}
+
+      <AnimatePresence mode="wait">
+        {!s.live ? (
+          <motion.section key="pick" className="pick" {...rise}>
+            <div className="pick-head">
+              <h1>{selected ? selected.name : sources ? 'Rien à montrer' : 'Un instant…'}</h1>
+              {selected?.hdr && <span className="chip hdr" title="Converti pour que tes amis voient les bonnes couleurs">HDR</span>}
+            </div>
+            <div className="pick-tools">
+              <div className="seg">
+                {[['screen', 'Écrans'], ['window', 'Fenêtres']].map(([k, label]) => (
+                  <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{label}</button>
+                ))}
+              </div>
+              <button className={'round small' + (refreshing ? ' busy' : '')} onClick={refresh} title="Actualiser" aria-label="Actualiser la liste"><Icon name="refresh" size={17} /></button>
+              <div className="seg quality" role="radiogroup" aria-label="Qualité">
+                {Object.entries(QUALITIES).map(([k, q]) => (
+                  <button key={k} role="radio" aria-checked={k === quality} className={k === quality ? 'on' : ''} title={QUALITY_HINT[k]} onClick={() => setQuality(k)}>{q.label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="pick-row">
+              <div className="film">
+                {shown.map(x => (
+                  <button key={x.id} className={'frame' + (x.id === sourceId ? ' on' : '')} title={x.name} aria-label={x.name} aria-pressed={x.id === sourceId} onClick={() => setSourceId(x.id)}>
+                    <img src={x.thumb} alt="" /><span>{x.name}</span>
+                  </button>
+                ))}
+                {sources && !shown.length && <p className="none">{kind === 'screen' ? 'Aucun écran trouvé.' : 'Aucune fenêtre ouverte. Lance ton jeu, puis actualise.'}</p>}
+              </div>
+              <button className="go" onClick={() => s.start(sourceId, quality)} disabled={disabled || s.busy || !sourceId}>
+                {s.busy && <span className="spinner" />}{s.busy ? 'Connexion…' : 'Passer en direct'}
+              </button>
+            </div>
+            {s.error && <p className="error">{s.error}</p>}
+          </motion.section>
+        ) : (
+          <motion.div key="bar" className="dock" {...rise}>
+            <AnimatePresence>{inviting && <InviteCard s={s} mates={mates} inviteMate={inviteMate} onClose={() => setInviting(false)} />}</AnimatePresence>
+            <div className="bar">
+              <span className="time">{elapsed}</span>
+              <button className={'round' + (s.muted ? ' off' : '')} onClick={s.toggleMute} disabled={!s.live.hasSound} aria-pressed={s.muted}
+                aria-label={s.muted ? 'Remettre le son' : 'Couper le son'} data-tip={!s.live.hasSound ? 'Son du PC indisponible' : s.muted ? 'Remettre le son pour tes amis' : 'Couper le son pour tes amis'}>
+                <Icon name={s.muted || !s.live.hasSound ? 'mute' : 'volume'} size={20} />
+              </button>
+              <button className={'round' + (inviting ? ' on' : '')} onClick={() => setInviting(v => !v)} aria-expanded={inviting} aria-label="Inviter un ami" data-tip="Inviter un ami"><Icon name="addUser" size={20} /></button>
+              <button className="round" onClick={() => window.api.openPreview(s.live.roomName)} aria-label="Voir comme un ami" data-tip="Voir comme un ami"><Icon name="eye" size={20} /></button>
+              <button className="stop" onClick={s.stop}>Arrêter</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
+  );
+}
+
+/* Carte d'invitation, au-dessus de la barre du live */
+function InviteCard({ s, mates, inviteMate, onClose }) {
+  const [pseudo, setPseudo] = useState('');
+  const [copied, setCopied] = useState('');
+  const submit = async e => { e.preventDefault(); await s.invite(pseudo); setPseudo(''); };
+  const copy = async (text, key) => { await window.api.copy(text); setCopied(key); setTimeout(() => setCopied(''), 1400); };
+  const pending = s.invites.filter(i => !s.viewers.includes(i.name));
+  const known = s.friends.filter(f => !s.viewers.some(v => displayName(v) === f) && !pending.some(i => displayName(i.name) === f));
+
+  return (
+    <motion.section className="card" aria-label="Inviter un ami" initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 14, scale: 0.96 }} transition={spring}>
+      <header><h2>{s.groupLink || s.preparing ? 'Inviter le groupe' : 'Inviter un ami'}</h2><button className="round small" onClick={onClose} aria-label="Masquer l’invitation"><Icon name="close" size={16} /></button></header>
+      {mates.length > 0 && (
+        <div className="known">
+          {mates.map(f => <span key={f.id}><button className="mate" onClick={() => inviteMate(f)} title={`Envoyer une invitation à ${f.name}`}><Avatar id={f.name} size={24} />{f.name}</button></span>)}
+        </div>
+      )}
+      {s.groupLink && (
+        <>
+          <div className="field"><input readOnly value={s.groupLink} aria-label="Lien du groupe" onFocus={e => e.target.select()} />
+            <button className="go" onClick={() => copy(s.groupLink, 'g')}>{copied === 'g' ? 'Copié' : 'Copier'}</button></div>
+          <p className="hint">{s.sent ? 'Envoyé dans votre salon Discord. Tes amis n’ont plus qu’à cliquer.' : 'Lien déjà copié : colle-le dans votre salon Discord. Le même sert à tout le monde.'}</p>
+        </>
+      )}
+      {s.preparing && !s.groupLink && <p className="hint wait"><span className="spinner" />Je prépare le lien, une dizaine de secondes…</p>}
+      {!s.groupLink && !s.preparing && <><form className="field" onSubmit={submit}>
+        <input id="pseudo" autoFocus value={pseudo} onChange={e => setPseudo(e.target.value)} placeholder="Son pseudo" aria-label="Son pseudo" maxLength={24} autoComplete="off" />
+        <button className="go" type="submit">Copier le lien</button>
+      </form>
+      <p className="hint">Le lien s’ouvre dans son navigateur. Il en faut un par ami.</p></>}
+      {!s.groupLink && !s.preparing && known.length > 0 && (
+        <div className="known">
+          {known.map(f => (
+            <span key={f}><button onClick={() => s.invite(f)} title={`Copier un lien pour ${f}`}><Avatar id={f} size={24} />{f}</button>
+              <button className="x" onClick={() => s.forget(f)} aria-label={`Retirer ${f} de la liste`} title="Retirer"><Icon name="close" size={12} /></button></span>
+          ))}
+        </div>
+      )}
+      {pending.length > 0 && (
+        <ul className="pending">
+          {pending.map(i => (
+            <li key={i.name}>
+              <Avatar id={i.name} size={32} /><span>{displayName(i.name)}<small>Pas encore arrivé</small></span>
+              <button className="round small" title="Recopier le lien" aria-label="Recopier le lien" onClick={() => copy(i.link, i.name + 'l')}><Icon name={copied === i.name + 'l' ? 'check' : 'link'} size={15} /></button>
+              <button className="round small" title="Copier le code pour l’appli" aria-label="Copier le code pour l’appli" onClick={() => copy(i.code, i.name + 'c')}><Icon name={copied === i.name + 'c' ? 'check' : 'copy'} size={15} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </motion.section>
+  );
+}
+
+/* ================= Regarder ================= */
+// autoCode : fenêtre d'aperçu. getCode : page web des amis, où le pseudo suffit pour obtenir un accès.
+// mini, onMini, onLeave : fenêtre d'un ami, qui peut se réduire dans un coin.
+export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
+  const toast = useToast();
+  const [code, setCode] = useState(() => autoCode || (getCode ? load('pseudo', '') : ''));
+  const [recv, setRecv] = useState(null); // ce qui arrive vraiment : résolution et images/s
+  const [state, setState] = useState('idle'); // idle | joining | live | ended
+  const [error, setError] = useState('');
+  const [volume, setVolume] = useState(() => load('volume', 1));
+  const [muted, setMuted] = useState(!!mini); // en petit, on est occupé : le son attend
+  const videoRef = useRef();
+  const audioRef = useRef();
+  const screenRef = useRef();
+  const session = useRef(null);
+
+  useAmbient(videoRef, state);
+  useEffect(() => () => session.current?.stop(), []);
+  useEffect(() => save('volume', volume), [volume]);
+  useEffect(() => { if (audioRef.current) { audioRef.current.volume = volume; audioRef.current.muted = muted; } }, [volume, muted, state]); // state : LiveKit remet le son quand la piste arrive
+
+  // Mesure de ce qui est reçu, chaque seconde
+  useEffect(() => {
+    if (state !== 'live') { setRecv(null); return; }
+    let last = null;
+    const t = setInterval(() => {
+      const v = videoRef.current;
+      const frames = v?.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
+      const now = performance.now();
+      if (last && v?.videoWidth) setRecv({ w: v.videoWidth, h: v.videoHeight, fps: Math.round(((frames - last.frames) * 1000) / (now - last.now)) });
+      last = { frames, now };
+    }, 1000);
+    return () => clearInterval(t);
+  }, [state]);
+
+  // Fenêtre d'aperçu : on rejoint tout seul
+  useEffect(() => { if (autoCode) join(null, autoCode); }, []);
+
+  const join = async (e, forced) => {
+    e?.preventDefault();
+    setState('joining'); setError('');
+    if (getCode) save('pseudo', code);
+    try {
+      session.current = await watchStream(forced || (getCode ? await getCode(code) : code), {
+        videoEl: videoRef.current, audioEl: audioRef.current,
+        onEnded: () => setState(st => (st === 'live' ? 'ended' : st)),
+      });
+      setState('live');
+      if (!forced) toast('Tu regardes le stream', 'ok');
+    } catch (err) {
+      setError(err.message || String(err)); setState('idle');
+    }
+  };
+  const grow = () => { onMini(false); setMuted(false); };
+  // Petite fenêtre : quand le stream s'arrête, elle s'en va toute seule
+  useEffect(() => { if (mini && state === 'ended') { const t = setTimeout(onLeave, 4000); return () => clearTimeout(t); } }, [mini, state]);
+  const leave = () => { if (onLeave) return onLeave(); session.current?.stop(); session.current = null; setState('idle'); };
+  const paste = async () => { try { setCode((await navigator.clipboard.readText()).trim()); } catch { /* collage manuel */ } };
+
+  const full = () => (document.fullscreenElement ? document.exitFullscreen() : screenRef.current?.requestFullscreen?.());
+
+  return (
+    <main className={'stage' + (state === 'live' ? ' playing' : '')} ref={screenRef} onDoubleClick={() => state === 'live' && (mini ? grow() : full())}>
+      <Glow />
+      <div className="picture"><video ref={videoRef} autoPlay playsInline /></div>
+      <audio ref={audioRef} autoPlay />
+
+      <AnimatePresence>
+        {mini && state !== 'live' && <p key="mini" className="mini-note">{error || (state === 'ended' ? 'Le stream est fini' : 'Connexion…')}</p>}
+        {!mini && state !== 'live' && (
+          <motion.form key="join" className="card join" onSubmit={join} initial={{ opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={spring}>
+            <h1>{state === 'ended' ? 'Le stream est fini' : getCode ? 'Ton ami est en direct' : 'Regarder un ami'}</h1>
+            <p className="hint">{getCode ? (state === 'ended' ? 'S’il relance, demande-lui le nouveau lien.' : 'Écris ton pseudo pour qu’il sache que tu es là.') : state === 'ended' ? 'Ton ami a arrêté. Colle un nouveau code pour en rejoindre un autre.' : 'Colle le code qu’il t’a envoyé. S’il t’a envoyé un lien, ouvre-le dans ton navigateur.'}</p>
+            <div className="field">
+              <input id="code" value={code} onChange={e => setCode(e.target.value)} placeholder={getCode ? 'Ton pseudo' : 'Code d’invitation'} aria-label={getCode ? 'Ton pseudo' : 'Code d’invitation'} maxLength={getCode ? 24 : undefined} autoComplete="off" />
+              {!getCode && <button type="button" className="soft" onClick={paste}>Coller</button>}
+            </div>
+            <button className="go" type="submit" disabled={(!getCode && !code.trim()) || state === 'joining'}>
+              {state === 'joining' && <span className="spinner" />}{state === 'joining' ? 'Connexion…' : 'Regarder'}
+            </button>
+            {error && <p className="error">{error}</p>}
+          </motion.form>
+        )}
+      </AnimatePresence>
+
+      {mini && (
+        <>
+          <div className="grip" />
+          <div className="mini-bar">
+            <button className="round small" onClick={() => setMuted(m => !m)} aria-label={muted ? 'Remettre le son' : 'Couper le son'} title={muted ? 'Remettre le son' : 'Couper le son'}><Icon name={muted ? 'mute' : 'volume'} size={17} /></button>
+            <button className="go tiny" onClick={grow}>Agrandir</button>
+            <button className="round small" onClick={onLeave} aria-label="Quitter le stream" title="Quitter le stream"><Icon name="close" size={16} /></button>
+          </div>
+        </>
+      )}
+      {!mini && state === 'live' && (
+        <>
+          <div className="top">
+            <span className="chip red"><i className="live-dot" />En direct</span>
+            {recv && <span className="chip stats recv good"><Icon name="signal" size={14} />Reçu : {recv.w}×{recv.h}, {recv.fps} i/s</span>}
+          </div>
+          <div className="dock auto">
+            <div className="bar">
+              <button className="round" onClick={() => setMuted(m => !m)} aria-label={muted ? 'Remettre le son' : 'Couper le son'} data-tip={muted ? 'Remettre le son' : 'Couper le son'}><Icon name={muted || volume === 0 ? 'mute' : 'volume'} size={20} /></button>
+              <input id="volume" type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={e => { setVolume(+e.target.value); setMuted(false); }} aria-label="Volume" />
+              <button className="round" onClick={full} aria-label="Plein écran" data-tip="Plein écran"><Icon name="expand" size={20} /></button>
+              {onMini && <button className="round" onClick={() => onMini(true)} aria-label="Mettre en petit" data-tip="Mettre en petit"><Icon name="shrink" size={20} /></button>}
+              <button className="stop" onClick={leave}>Quitter</button>
+            </div>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}

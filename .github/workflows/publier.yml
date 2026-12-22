@@ -1,0 +1,35 @@
+# À chaque push sur main : si "version" a changé dans package.json, GitHub fabrique le setup et le publie.
+# Les applis installées voient la nouvelle version au démarrage, ou dans les 3 heures.
+name: Publier
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V=v$(node -p "require('./package.json').version")
+          if gh release view "$V" >/dev/null 2>&1; then echo "$V est déjà publiée"; else echo "new=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.new
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - if: steps.v.outputs.new
+        uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - if: steps.v.outputs.new
+        run: |
+          curl -sSLo native/cloudflared.exe https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe
+          echo "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264 *native/cloudflared.exe" | sha256sum -c -
+          npm ci
+          npm run native
+          npm run publier

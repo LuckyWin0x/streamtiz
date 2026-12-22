@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+native/bin/
+native/obj/
+native/cloudflared.exe
+
+setup/
+site/*.exe
