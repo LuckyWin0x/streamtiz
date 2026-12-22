@@ -42,6 +42,7 @@ static class Program
             var h = OpenProcess(0x0200, false, uint.Parse(s)); if (h == 0) continue;
             var t = new Throttle { Version = 1, Control = 1 | 4, State = 0 }; // vitesse d'exécution + précision des minuteurs
             if (!SetProcessInformation(h, 4, ref t, Marshal.SizeOf<Throttle>())) Console.Error.WriteLine("minuteurs : " + Marshal.GetLastWin32Error());
+            Hdr.Boost(h);
             CloseHandle(h);
         }
     }

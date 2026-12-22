@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { QUALITIES, startStream, watchStream } from './stream.js';
+import { QUALITIES, bestQuality, startStream, watchStream } from './stream.js';
 import { Guide, Intro } from './welcome.jsx';
 import { Hub, KeysCard } from './hub.jsx';
 import { Avatar, Icon, Logo, TitleBar, ToastProvider, avatarColor, chime, displayName, useAmbient, useElapsed, useToast } from './ui.jsx';
 
 const spring = { type: 'spring', stiffness: 360, damping: 32 };
-const QUALITY_HINT = { '720p30': 'Connexion faible', '1080p30': 'Bureau, films', '1080p60': 'Jeux' };
+const QUALITY_HINT = { '720p30': 'Petit PC ou connexion faible', '1080p30': 'Bureau, films', '1080p60': 'Jeux' };
 
 // Réglages gardés d'une fois sur l'autre
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -41,7 +41,12 @@ function useStreamer() {
 
   useEffect(() => {
     if (!live) return;
-    const t = setInterval(async () => setStats(await live.stats()), 1000);
+    let hard = 0; // secondes d'affilée où l'encodage n'arrive pas à suivre
+    const t = setInterval(async () => {
+      const v = await live.stats(); setStats(v);
+      hard = v?.tired ? hard + 1 : 0;
+      if (hard === 12 && live.quality !== '720p30') toast('Ton PC a du mal à suivre. Au prochain live, choisis une qualité plus légère', 'warn');
+    }, 1000);
     return () => clearInterval(t);
   }, [live]);
 
@@ -179,6 +184,7 @@ function UpdateButton() {
 }
 
 function MainRoom() {
+  useEffect(() => { if (!load('quality')) bestQuality().then(q => { if (!load('quality')) save('quality', q); }); }, []); // première ouverture
   const [canStream, setCanStream] = useState(window.api?.canStream ?? true); // faux tant qu'il n'y a pas de clés LiveKit
   const [mode, setMode] = useState('hub');
   const [joinCode, setJoinCode] = useState(null);
@@ -614,6 +620,7 @@ export function WatchMode({ autoCode, getCode, mini, onMini, onLeave }) {
   };
   const grow = () => { onMini(false); setMuted(false); };
   // Petite fenêtre : quand le stream s'arrête, elle s'en va toute seule
+  useEffect(() => { if (state === 'live') session.current?.quality(!!mini); }, [mini, state]);
   useEffect(() => { if (mini && state === 'ended') { const t = setTimeout(onLeave, 4000); return () => clearTimeout(t); } }, [mini, state]);
   const leave = () => { if (onLeave) return onLeave(); session.current?.stop(); session.current = null; setState('idle'); };
   const paste = async () => { try { setCode((await navigator.clipboard.readText()).trim()); } catch { /* collage manuel */ } };

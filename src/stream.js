@@ -1,5 +1,5 @@
 // Toute la partie "réseau" : diffuser son écran, ou regarder celui d'un ami.
-import { Room, RoomEvent, Track, AudioPresets } from 'livekit-client';
+import { Room, RoomEvent, Track, AudioPresets, VideoQuality } from 'livekit-client';
 import { capturePcAudio } from './pcaudio.js';
 
 // Le serveur demande le profil H.264 42e01f ("Constrained Baseline"), que Chromium encode avec le processeur.
@@ -31,6 +31,18 @@ export const QUALITIES = {
 };
 
 /** Lance un stream : capture l'écran choisi + le son du PC, et l'envoie au salon. */
+/** Qualité de départ selon le PC : légère si la carte graphique ne sait pas encoder la vidéo à notre place. */
+export async function bestQuality() {
+  const easy = async (w, h, framerate, level) => {
+    try {
+      const contentType = `video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4200${level}`;
+      return (await navigator.mediaCapabilities.encodingInfo({ type: 'webrtc', video: { contentType, width: w, height: h, bitrate: 8e6, framerate } })).powerEfficient;
+    } catch { return false; }
+  };
+  if (!(await easy(1920, 1080, 30, '1f'))) return '720p30';
+  return navigator.hardwareConcurrency >= 8 && (await easy(1920, 1080, 60, '1f')) ? '1080p60' : '1080p30';
+}
+
 export async function startStream({ sourceId, quality, onViewers, onEnded }) {
   const q = QUALITIES[quality];
   publishing = true;
@@ -106,7 +118,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded }) {
     const now = performance.now();
     const kbps = last ? Math.round(((bytes - last.bytes) * 8) / (now - last.now)) : 0;
     last = { bytes, now };
-    return { width: best.frameWidth, height: best.frameHeight, fps: Math.round(best.framesPerSecond || 0), kbps };
+    return { width: best.frameWidth, height: best.frameHeight, fps: Math.round(best.framesPerSecond || 0), kbps, tired: best.qualityLimitationReason === 'cpu' };
   };
 
   return {
@@ -132,8 +144,11 @@ export async function watchStream(code, { videoEl, audioEl, onEnded }) {
   } catch {
     throw new Error("Ce code d'invitation n'est pas valide.");
   }
-  const room = new Room({ adaptiveStream: true }); // adapte la qualité à la taille de la fenêtre
-  room.on(RoomEvent.TrackSubscribed, track => {
+  const room = new Room(); // pleine qualité quelle que soit la taille de la fenêtre ; LiveKit la baisse seul si la connexion est faible
+  let small = false, pub = null;
+  const quality = mini => { small = mini; pub?.setVideoQuality(small ? VideoQuality.LOW : VideoQuality.HIGH); }; // version légère pour la mini-fenêtre seulement
+  room.on(RoomEvent.TrackSubscribed, (track, publication) => {
+    if (track.kind === Track.Kind.Video) { pub = publication; quality(small); }
     track.attach(track.kind === Track.Kind.Video ? videoEl : audioEl);
   });
   room.on(RoomEvent.TrackUnsubscribed, track => track.detach());
@@ -143,5 +158,5 @@ export async function watchStream(code, { videoEl, audioEl, onEnded }) {
     if (p.identity === 'hote') setTimeout(() => { if (!room.remoteParticipants.has('hote')) { room.disconnect(); onEnded(); } }, 4000);
   });
   await room.connect(data.u, data.t);
-  return { stop: () => room.disconnect() };
+  return { stop: () => room.disconnect(), quality };
 }

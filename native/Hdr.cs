@@ -49,7 +49,11 @@ float4 psMap(V i) : SV_Target {
     [DllImport("kernel32.dll")] static extern IntPtr CreateWaitableTimerExW(IntPtr a, IntPtr n, uint f, uint acc);
     [DllImport("kernel32.dll")] static extern bool SetWaitableTimer(IntPtr t, in long due, int period, IntPtr a, IntPtr b, bool r);
     [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+    [DllImport("gdi32.dll")] static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int level);
     [DllImport("d3d11.dll", PreserveSig = false)] static extern void CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgi, out IntPtr dev);
+    /// Un jeu occupe toute la carte graphique : sans priorité, nos petites tâches attendent et le stream saccade.
+    public static int Boost(IntPtr process) => Environment.GetEnvironmentVariable("SANS_PRIORITE") == "1" ? -1 : D3DKMTSetProcessSchedulingPriorityClass(process, 4); // 4 = haute
+
     [StructLayout(LayoutKind.Sequential)] struct Msg { public IntPtr H; public uint M; public IntPtr W, L; public uint T; public int X, Y; public uint P; }
     [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IItemInterop { IntPtr CreateForWindow(IntPtr w, in Guid iid); IntPtr CreateForMonitor(IntPtr m, in Guid iid); }
@@ -117,6 +121,7 @@ float4 psMap(V i) : SV_Target {
         D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, new[] { FeatureLevel.Level_11_0 }, out ID3D11Device dev, out ID3D11DeviceContext ctx).CheckError();
         using (var mt = dev.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
         using var dxgi = dev.QueryInterface<IDXGIDevice>();
+        if (!shot) Console.Error.WriteLine("priorite " + Boost(-1).ToString("x") + " " + BoostThread(dxgi));
         CreateDirect3D11DeviceFromDXGIDevice(dxgi.NativePointer, out var devPtr);
         var rtDev = WinRT.MarshalInterface<IDirect3DDevice>.FromAbi(devPtr);
 
@@ -147,24 +152,28 @@ float4 psMap(V i) : SV_Target {
         var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(rtDev, fmt, 3, size);
         var ses = pool.CreateCaptureSession(item);
         try { ses.IsBorderRequired = false; } catch { }
-        try { ses.MinUpdateInterval = TimeSpan.FromMilliseconds(500.0 / fps); } catch { }
+        try { ses.MinUpdateInterval = TimeSpan.FromMilliseconds(750.0 / fps); } catch { }
         item.Closed += (_, _) => Environment.Exit(0);
         ses.StartCapture();
 
         float peak = 1; var vals = new float[64 * 36]; bool first = true; var iidTex = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
         Direct3D11CaptureFrame frame = null;
         var timer = CreateWaitableTimerExW(0, 0, 2, 0x1F0003); // minuteur haute précision
-        long next = System.Diagnostics.Stopwatch.GetTimestamp();
+        long next = System.Diagnostics.Stopwatch.GetTimestamp(), sent = 0;
         while (true)
         {
             while (PeekMessageW(out var msg, 0, 0, 0, 1) != 0) DispatchMessageW(ref msg);
-            // Cadence fixe : à chaque battement on envoie l'image la plus récente (la même si rien n'a bougé)
+            // Cadence fixe : à chaque battement on envoie l'image la plus récente, s'il y en a une nouvelle
             next += System.Diagnostics.Stopwatch.Frequency / fps;
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (next <= now) next = now;
             else { SetWaitableTimer(timer, -Math.Max(1, (next - now) * 10_000_000 / System.Diagnostics.Stopwatch.Frequency), 0, 0, 0, false); WaitForSingleObject(timer, 100); }
-            for (var n = pool.TryGetNextFrame(); n != null; n = pool.TryGetNextFrame()) { frame?.Dispose(); frame = n; } // garde la plus récente
-            if (frame == null) continue;
+            bool fresh = false;
+            for (var n = pool.TryGetNextFrame(); n != null; n = pool.TryGetNextFrame()) { frame?.Dispose(); frame = n; fresh = true; } // garde la plus récente
+            // Rien de neuf : on ne refait pas le travail, la carte graphique reste au jeu. Une image toutes les 40 ms suffit à garder le live vivant.
+            now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (frame == null || (!fresh && now - sent < System.Diagnostics.Stopwatch.Frequency / 25)) continue;
+            sent = now;
             {
                 using var tex = new ID3D11Texture2D(WinRT.CastExtensions.As<IAccess>(frame.Surface).GetInterface(iidTex));
                 using var srv = dev.CreateShaderResourceView(tex); var td = tex.Description;
@@ -206,6 +215,11 @@ float4 psMap(V i) : SV_Target {
                 if (frame.ContentSize.Width != size.Width || frame.ContentSize.Height != size.Height) { size = frame.ContentSize; pool.Recreate(rtDev, fmt, 3, size); }
             }
         }
+    }
+    static string BoostThread(IDXGIDevice d)
+    {
+        if (Environment.GetEnvironmentVariable("SANS_PRIORITE") == "1") return "non";
+        try { d.SetGPUThreadPriority(7); return "ok"; } catch (Exception e) { return e.Message; }
     }
     static bool ready;
 }
