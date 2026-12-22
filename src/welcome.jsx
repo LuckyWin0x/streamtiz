@@ -1,27 +1,21 @@
 // Accueil : animation d'ouverture, puis guide qui avance tout seul.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { LOGO } from './ui.jsx';
 
-const ease = [0.22, 1, 0.36, 1];
-
-/** Deux écrans se rejoignent, la partie commune s'allume. L'appli s'ouvre ensuite depuis cette lumière (voir .app). */
+/** Deux écrans se rejoignent, la partie commune s'allume, puis cette lumière grandit et devient l'appli.
+    Tout est en CSS sur transform et opacity : la carte graphique l'anime seule, même pendant que l'appli se charge derrière. */
 export function Intro({ onDone }) {
   const reduced = useReducedMotion();
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    const t = setTimeout(onDone, reduced ? 200 : 1900);
-    return () => clearTimeout(t);
+    const t = [setTimeout(() => setOpen(true), reduced ? 100 : 1500), setTimeout(onDone, reduced ? 200 : 1960)];
+    return () => t.forEach(clearTimeout);
   }, []);
-  const come = (x, r) => ({ initial: { x, rotate: r, opacity: 0 }, animate: { x: 0, rotate: 0, opacity: 1 }, transition: { x: { type: 'spring', stiffness: 95, damping: 15 }, rotate: { type: 'spring', stiffness: 95, damping: 13 }, opacity: { duration: 0.25 } } });
   return (
-    <motion.div className="intro" exit={{ opacity: 0 }} transition={{ delay: 0.35, duration: 0.4 }} onClick={onDone}>
-      <motion.span className="intro-glow" initial={{ opacity: 0, scale: 0.2 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.72, duration: 0.9, ease }} />
-      <svg className="intro-mark" viewBox="0 0 64 64" overflow="visible" aria-hidden="true">
-        <motion.g {...come(-90, -14)}><rect {...LOGO.a} width="38" height="30" rx="9" fill="#8390ff" /></motion.g>
-        <motion.g {...come(90, 14)}><rect {...LOGO.b} width="38" height="30" rx="9" fill="#ff9e7a" /></motion.g>
-        <motion.path d={LOGO.lit} fill="#fff" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.68, type: 'spring', stiffness: 320, damping: 14 }} />
-      </svg>
-      <h1 className="intro-title"><motion.span initial={{ y: '115%' }} animate={{ y: 0 }} transition={{ delay: 0.85, duration: 0.6, ease }}>Streamtiz</motion.span></h1>
+    <motion.div className={'intro' + (open ? ' opening' : '')} exit={{ opacity: 0 }} transition={{ duration: 0.34, ease: 'easeOut' }} onClick={onDone}>
+      <span className="intro-glow" />
+      <div className="intro-mark" aria-hidden="true"><i className="sq a" /><i className="sq b" /><i className="door"><b /></i></div>
+      <h1 className="intro-title"><span>Streamtiz</span></h1>
     </motion.div>
   );
 }

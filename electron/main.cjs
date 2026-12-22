@@ -13,6 +13,7 @@ const discord = require('./discord.cjs');
 const friends = require('./friends.cjs');
 const popups = require('./popups.cjs');
 const update = require('./update.cjs');
+const marks = require('./marks.cjs');
 
 const DEV = process.argv.includes('--dev');
 
@@ -62,6 +63,7 @@ async function makeToken(identity, room, canPublish, hidden = false) {
 
 let mainWin = null;
 let tray = null;
+const displayOf = new Map(); // source → écran, pour poser les repères
 let liveId = 0; // change à chaque début et fin de live
 let previewWin = null; // fenêtre "Voir comme un ami"
 
@@ -107,6 +109,7 @@ function screenPoint(displayId) {
 
 /** Éteint tout ce qui concerne le live. */
 function releaseCapture() {
+  marks.enable(false);
   native.stop('hdr'); native.stop('audio'); hdrWindowId = null;
   if (awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
 }
@@ -165,7 +168,12 @@ app.whenReady().then(() => {
   const tried = f => (_e, ...a) => Promise.resolve().then(() => f(...a)).then(() => ({}), e => ({ error: e.message }));
   ipcMain.on('config:can-stream', e => { e.returnValue = configured; });
   ipcMain.handle('config:keys', tried(saveKeys));
-  ipcMain.handle('update:get', () => update.state());
+  ipcMain.handle('update:get', () => ({ ...update.state(), current: app.getVersion() }));
+  ipcMain.handle('update:look', () => update.look());
+
+  marks.init(createWindow);
+  ipcMain.on('marks:on', (_e, on) => marks.enable(!!on));
+  ipcMain.handle('marks:show', (_e, m) => (chosenSourceId ? marks.show(m, chosenSourceId, displayOf.get(chosenSourceId)) : false));
   ipcMain.handle('update:go', tried(() => update.go(awake !== null))); // awake : un live est en cours
   ipcMain.handle('friends:get', () => ({ ...friends.state(), boot: app.isPackaged ? app.getLoginItemSettings({ args: ['--discret'] }).openAtLogin : null }));
   ipcMain.handle('friends:do', tried((what, ...a) => {
@@ -178,6 +186,7 @@ app.whenReady().then(() => {
     await friends.invite(id, Buffer.from(JSON.stringify({ u: LIVEKIT_URL, t: token })).toString('base64url'));
   }));
   ipcMain.on('popup:reply', (_e, ref, what) => { if (['big', 'mini', 'no', 'hour'].includes(what)) popups.reply(ref, what); });
+  ipcMain.on('viewer:hand', (e, what) => popups.gesture(BrowserWindow.fromWebContents(e.sender), what));
   ipcMain.on('viewer:mini', (e, mini) => popups.resize(BrowserWindow.fromWebContents(e.sender), !!mini));
 
   // YouTube demande à chaque logiciel de s'annoncer (sinon : erreur 153). On donne l'adresse du projet.
@@ -205,6 +214,7 @@ app.whenReady().then(() => {
       }),
       native.probe(),
     ]);
+    for (const s of sources) displayOf.set(s.id, s.display_id);
     const mine = new Set(BrowserWindow.getAllWindows().map(w => w.getMediaSourceId()));
     const isHdr = s => {
       const p = screenPoint(s.display_id);
@@ -218,7 +228,7 @@ app.whenReady().then(() => {
     }));
     return sources
       .filter(s => !s.thumbnail.isEmpty() && !mine.has(s.id))
-      .map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen'), hdr: isHdr(s), thumb: s.thumbnail.toDataURL() }));
+      .map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen'), hdr: isHdr(s), thumb: 'data:image/jpeg;base64,' + s.thumbnail.toJPEG(86).toString('base64') }));
   });
 
   // Prépare la capture. Le programme natif convertit le HDR en couleurs normales, donne toujours une taille
@@ -226,6 +236,8 @@ app.whenReady().then(() => {
   ipcMain.handle('capture:prepare', async (e, id, q, direct) => {
     chosenSourceId = id; hdrWindowId = null;
     native.stop('hdr');
+    const d = screen.getAllDisplays().find(x => String(x.id) === String(displayOf.get(id)));
+    if (d) { const k = Math.min(1, Math.max(d.bounds.width / q.w, d.bounds.height / q.h) * d.scaleFactor); q = { ...q, w: 2 * Math.round(q.w * k / 2), h: 2 * Math.round(q.h * k / 2) }; } // jamais plus grand que l'écran
     if (awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
     await e.sender.executeJavaScript('0', true); // Chromium n'accepte une capture que juste après un clic : vaut aussi pour les nouveaux essais
     if (direct) return { hdr: false };
@@ -277,7 +289,7 @@ app.whenReady().then(() => {
   ipcMain.on('window:do', (e, what) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (what === 'min') win?.minimize();
-    if (what === 'max') win?.isMaximized() ? win.unmaximize() : win?.maximize();
+    if (what === 'max' && !popups.max(win)) win?.isMaximized() ? win.unmaximize() : win?.maximize();
     if (what === 'close') win?.close();
   });
 

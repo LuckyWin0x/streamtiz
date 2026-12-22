@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('api', {
   canStream: ipcRenderer.sendSync('config:can-stream'),
   saveKeys: keys => ipcRenderer.invoke('config:keys', keys),
   updateGet: () => ipcRenderer.invoke('update:get'),
+  updateLook: () => ipcRenderer.invoke('update:look'), // 'ready' | 'latest' | 'test' | 'error'
+  marksOn: on => ipcRenderer.send('marks:on', on),
+  mark: m => ipcRenderer.invoke('marks:show', m),
+  onMark: cb => ipcRenderer.on('mark', (_e, m) => cb(m)),
   updateGo: () => ipcRenderer.invoke('update:go'),
   onUpdate: cb => ipcRenderer.on('update:state', (_e, v) => cb(v)),
   friends: () => ipcRenderer.invoke('friends:get'),
@@ -32,6 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   inviteFriend: (id, room) => ipcRenderer.invoke('friends:invite', id, room),
   onFriends: (state, notice) => { ipcRenderer.on('friends:state', (_e, v) => state(v)); ipcRenderer.on('friends:notice', (_e, v) => notice(v)); },
   replyInvite: (ref, what) => ipcRenderer.send('popup:reply', ref, what), // 'big' | 'mini' | 'no' | 'hour'
+  viewerHand: what => ipcRenderer.send('viewer:hand', what), // 'grab' | 'left' | 'right' | 'move' | 'drop'
   viewerMini: mini => ipcRenderer.send('viewer:mini', mini),
   windowDo: what => ipcRenderer.send('window:do', what), // 'min' | 'max' | 'close'
   onMaximized: cb => ipcRenderer.on('window:max', (_e, v) => cb(v)),

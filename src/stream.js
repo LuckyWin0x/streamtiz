@@ -1,6 +1,7 @@
 // Toute la partie "réseau" : diffuser son écran, ou regarder celui d'un ami.
 import { Room, RoomEvent, Track, AudioPresets, VideoQuality } from 'livekit-client';
 import { onFilm } from './party.jsx';
+import { guestDesk, hostDesk } from './coder.jsx';
 import { capturePcAudio } from './pcaudio.js';
 
 // Le serveur demande le profil H.264 42e01f ("Constrained Baseline"), que Chromium encode avec le processeur.
@@ -29,6 +30,7 @@ export const QUALITIES = {
   '720p30': { label: '720p, 30 i/s', w: 1280, h: 720, fps: 30, bitrate: 2_500_000 },
   '1080p30': { label: '1080p, 30 i/s', w: 1920, h: 1080, fps: 30, bitrate: 4_500_000 },
   '1080p60': { label: '1080p, 60 i/s', w: 1920, h: 1080, fps: 60, bitrate: 8_000_000 },
+  texte: { label: 'Texte net', w: 2560, h: 1440, fps: 15, bitrate: 6_000_000 }, // code et terminal : des détails, peu de mouvement
 };
 
 /** Lance un stream : capture l'écran choisi + le son du PC, et l'envoie au salon. */
@@ -51,7 +53,7 @@ async function grab(sourceId, q, plans = ['natif', 'natif', 'direct']) {
     const direct = plan === 'direct';
     const { hdr } = await window.api.prepareCapture(sourceId, { w: q.w, h: q.h, fps: q.fps }, direct);
     const media = await firstImage(constraints);
-    if (media) { media.getVideoTracks()[0].contentHint = q.fps >= 60 ? 'motion' : 'detail'; return { media, hdr, direct }; } // jeu = fluidité, bureau = netteté
+    if (media) { media.getVideoTracks()[0].contentHint = q.fps >= 60 ? 'motion' : q.fps < 30 ? 'text' : 'detail'; return { media, hdr, direct }; } // jeu = fluidité, bureau = netteté
   }
   throw new Error('Windows n’envoie pas l’image. Mets le jeu en « fenêtré sans bordure », ou attends qu’il ait fini de charger, puis réessaie.');
 }
@@ -75,7 +77,7 @@ function makeCover(q) {
 }
 
 /** onView(image affichée) : ce que voient les amis. onLost : la fenêtre partagée s'est fermée. */
-export async function startStream({ sourceId, quality, onViewers, onEnded, onView, onLost }) {
+export async function startStream({ sourceId, quality, onViewers, onEnded, onView, onLost, onMark, onIdea }) {
   let q = QUALITIES[quality];
   publishing = true;
   let media, sound, room, cover, audioError = null, stopped = false, paused = false, muted = false, switching = false;
@@ -123,6 +125,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
       const now = QUALITIES[session.quality];
       const rtp = sender().sender, p = rtp.getParameters();
       for (const e of p.encodings) { if (e.maxBitrate) e.maxBitrate = Math.round(e.maxBitrate * now.bitrate / q.bitrate); e.maxFramerate = now.fps; }
+      p.degradationPreference = now.fps >= 60 ? 'maintain-framerate' : 'maintain-resolution';
       await rtp.setParameters(p);
       q = now;
       if (!paused) await show(media);
@@ -142,6 +145,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
 
   const { url, token, room: roomName } = await window.api.createRoom();
   room = new Room({ dynacast: true }); // dynacast : n'envoie que les qualités réellement regardées
+  const desk = hostDesk(room, { onMark, onIdea }); // repères et idées des amis
   await room.connect(url, token);
 
   const [video] = media.getVideoTracks();
@@ -190,6 +194,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
 
   return Object.assign(session, {
     roomName,
+    desk,
     media,
     audioError,
     hdr: first.hdr,
@@ -205,7 +210,7 @@ export async function startStream({ sourceId, quality, onViewers, onEnded, onVie
 }
 
 /** Rejoint le stream d'un ami à partir de son code d'invitation. */
-export async function watchStream(code, { videoEl, audioEl, onEnded, onFilm: film }) {
+export async function watchStream(code, { videoEl, audioEl, onEnded, onFilm: film, onMode, onMark, onAnswer }) {
   let data;
   try {
     const b64 = code.trim().replace(/-/g, '+').replace(/_/g, '/');
@@ -227,6 +232,8 @@ export async function watchStream(code, { videoEl, audioEl, onEnded, onFilm: fil
   room.on(RoomEvent.ParticipantDisconnected, p => {
     if (p.identity === 'hote') setTimeout(() => { if (!room.remoteParticipants.has('hote')) { room.disconnect(); onEnded(); } }, 4000);
   });
+  const desk = guestDesk(room, { onMode, onMark, onAnswer });
   await room.connect(data.u, data.t);
-  return { stop: () => room.disconnect(), quality };
+  desk.hello();
+  return { desk, stop: () => room.disconnect(), quality };
 }

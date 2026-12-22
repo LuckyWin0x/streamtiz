@@ -29,6 +29,8 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   play: 'M8 5l11 7-11 7z',
   tv: 'M3 8h18v12H3zM8 3l4 5 4-5M10.500 11.500l4 2.500-4 2.500z',
+  bulb: 'M9 18h6M10 21h4M8.500 15c-1.500-1.200-2.500-3-2.500-5a6 6 0 0112 0c0 2-1 3.800-2.500 5z',
+  grow: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
   pause: 'M8.500 5v14M15.500 5v14',
   swap: 'M21 10V4H3v12h7M14 14h7M18 11l3 3-3 3M21 19h-7M17 16l-3 3 3 3',
   alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
@@ -163,7 +165,7 @@ export function useAmbient(ref, key) {
     const root = document.documentElement.style;
     const read = () => {
       const el = ref.current;
-      if (!el || !ctx) return;
+      if (!el || !ctx || document.hidden) return; // rien à éclairer quand l'appli est réduite ou cachée par un jeu
       const ready = el.tagName === 'VIDEO' ? el.readyState >= 2 && el.videoWidth : el.complete && el.naturalWidth;
       if (!ready) return;
       try {

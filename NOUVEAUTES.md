@@ -2,6 +2,26 @@
 
 Ce fichier remplit la page « Releases » de GitHub. Une section `## x.y.z` par version.
 
+## 1.3.0
+### Nouveau
+- **Coder avec Claude, à plusieurs.** Un nouveau mode pour montrer ton code :
+  - **Texte net** : les lettres sont bien lisibles, jusqu’en 1440p.
+  - **Montrer du doigt** : ton ami clique sur l’image, et un repère à son nom apparaît sur ton écran.
+  - **Boîte à idées** : tes amis écrivent une demande pour Claude. Tu la lis, puis tu la copies ou tu la refuses.
+- **Rechercher une mise à jour** : clique sur le numéro de version, en haut de la fenêtre.
+
+### Amélioré
+- **Nouvel écran d’accueil** : ton écran en grand, « Regarder ensemble » et « Coder avec Claude » à côté, tes amis juste en dessous.
+- **La petite fenêtre fait comme sur un téléphone.** Attrape-la n’importe où, lance-la vers un coin, tire un bord pour changer sa taille. Les boutons n’apparaissent qu’au passage de la souris. Elle retient sa place et sa taille.
+- **Ouverture plus fluide**, et un peu moins de mémoire utilisée pendant un live.
+- **Couleurs plus justes** quand tu regardes un ami sur un écran HDR.
+
+### Bon à savoir
+- Rien n’est jamais envoyé à Claude à ta place, et tes amis ne contrôlent pas ton PC.
+- Les repères sont autorisés d’office avec « Texte net » et coupés pour les jeux. Tu peux changer ça avec le bouton en forme d’ampoule.
+- Tes amis doivent avoir la version 1.3.0, ou regarder depuis leur navigateur.
+- « Texte net » envoie 15 images par seconde : garde « 1080p, 60 i/s » pour les jeux.
+
 ## 1.2.0
 ### Nouveau
 - **YouTube à plusieurs.** Clique sur la petite télé à gauche, colle le lien d’une vidéo et invite tes amis. Lecture, pause, avance, changement de vidéo : ce que fait l’hôte se passe chez tout le monde.

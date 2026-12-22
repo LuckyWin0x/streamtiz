@@ -27,6 +27,13 @@ function init() {
   setInterval(check, 3 * 3600e3);
 }
 
+/** Recherche demandée par la personne : 'ready' | 'latest' | 'test' (lancée sans installateur) | 'error' */
+async function look() {
+  if (!updater) return 'test';
+  if (state.status !== 'none') return 'ready';
+  try { return (await updater.checkForUpdates())?.isUpdateAvailable ? 'ready' : 'latest'; } catch { return 'error'; }
+}
+
 /** Télécharge, ou installe et relance si c'est déjà téléchargé. */
 function go(live) {
   if (!updater) return;
@@ -36,4 +43,4 @@ function go(live) {
     updater.quitAndInstall(true, true);
   }
 }
-module.exports = { events, init, go, state: () => state };
+module.exports = { events, init, look, go, state: () => state };

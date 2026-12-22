@@ -63,4 +63,10 @@ const shot = (x, y, w, h) => new Promise(resolve => {
   });
 });
 
-module.exports = { probe, shot, startAudio, startHdr, stop };
+/** Place d'une fenêtre sur l'écran, ou null. */
+const rect = hwnd => new Promise(resolve => {
+  if (!/^\d+$/.test(hwnd)) return resolve(null);
+  execFile(EXE, ['rect', hwnd], { timeout: 3000 }, (err, out) => { try { resolve(err ? null : JSON.parse(out)); } catch { resolve(null); } });
+});
+
+module.exports = { probe, rect, shot, startAudio, startHdr, stop };
