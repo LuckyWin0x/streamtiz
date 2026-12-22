@@ -2,6 +2,19 @@
 
 Ce fichier remplit la page « Releases » de GitHub. Une section `## x.y.z` par version.
 
+## 1.6.1
+
+### Nouveau
+- **Les vidéos se repèrent toutes seules.** Dans « Vidéo à plusieurs », choisis Internet et ouvre une page : si elle contient une vidéo, l’appli te propose de la regarder ensemble, sans la lancer. S’il y en a plusieurs, tu choisis.
+- **Quand un site garde sa vidéo pour lui**, un bouton l’ouvre dans ton navigateur et t’amène sur « Diffuser » pour montrer la fenêtre.
+
+### Corrigé
+- **Une pub ne prend plus la place de ta vidéo.** Si une page veut t’envoyer sur un autre site, l’appli la bloque et te le dit. Tu peux l’ouvrir quand même.
+- Recliquer sur « YouTube » ou « Internet » ramène au départ, si tu es coincé sur une page.
+
+### Bon à savoir
+- Un faux appel ou une fausse alerte sur un site de streaming est une arnaque : ne clique pas et ne donne jamais ton mot de passe.
+
 ## 1.6.0
 ### Nouveau
 - **Un tout nouveau style.** Un fond de couleur qui bouge doucement, une police plus élégante, des boutons plus clairs et une nouvelle animation de lancement.

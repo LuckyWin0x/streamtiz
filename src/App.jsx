@@ -340,7 +340,7 @@ function MainRoom() {
         {canStream && <button className="nav help" onClick={() => { setMode('stream'); setGuide(true); }} aria-label="Comment ça marche ?" data-tip="Comment ça marche ?">?</button>}
       </nav>
 
-      {(tab === 'party' || s.live?.party) && <PartyMode s={s} query={query} covered={friendsOpen || discordOpen || keysOpen} hidden={tab !== 'party'} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} inviting={inviting} setInviting={setInviting} onLive={() => setMode('stream')} />}
+      {(tab === 'party' || s.live?.party) && <PartyMode s={s} query={query} covered={friendsOpen || discordOpen || keysOpen} hidden={tab !== 'party'} mates={mates.filter(f => !here.includes(f.name))} inviteMate={inviteMate} inviting={inviting} setInviting={setInviting} onLive={() => setMode('stream')} onShow={() => { setCoding(false); setMode('stream'); }} />}
       {tab === 'hub' && <Hub s={s} people={people} mates={mates} here={here} last={s.last} canStream={canStream} quality={(QUALITIES[load('quality')] || QUALITIES['1080p60']).label}
         onGo={async id => { await s.start(id, QUALITIES[load('quality')] ? load('quality') : '1080p60'); setMode('stream'); }}
         onPick={() => { setCoding(false); setMode('stream'); }} onCode={() => { setCoding(true); setMode('stream'); }} onFilm={q => { s.clearError(); setQuery(q); setMode('party'); }} onLive={() => setMode('stream')} onFriends={() => setFriendsOpen(true)} onInvite={inviteMate} onKeys={() => setStart(0)}
@@ -613,7 +613,7 @@ function StreamMode({ s, coding, mates, inviteMate, config, guide, inviting, set
 }
 
 /* Regarder une vidéo à plusieurs : l'hôte se sert du lecteur, les amis suivent */
-function PartyMode({ s, hidden, covered, query, mates, inviteMate, inviting, setInviting, onLive }) {
+function PartyMode({ s, hidden, covered, query, mates, inviteMate, inviting, setInviting, onLive, onShow }) {
   const toast = useToast();
   const [browsing, setBrowsing] = useState(false);
   const [state, setState] = useState(-1);
@@ -648,7 +648,7 @@ function PartyMode({ s, hidden, covered, query, mates, inviteMate, inviting, set
               : s.busy ? <p className="hint wait"><span className="spinner" />Je prépare le salon…</p>
               : <><p className="error">{s.error}</p><button className="go" onClick={s.clearError}>Choisir une vidéo</button></>}
           </motion.section>
-        ) : !hidden && <Browse key={query} query={query} covered={covered} onPick={pick} />
+        ) : !hidden && <Browse key={query} query={query} covered={covered} onPick={pick} onShow={onShow} />
       ) : (
         <>
           <div className="top">
